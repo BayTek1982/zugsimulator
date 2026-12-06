@@ -1,0 +1,16 @@
+{
+  "name": "FAHRT FREI – Zugsimulator",
+  "short_name": "Fahrt frei",
+  "description": "3D-Zugsimulator: Du bist der Lokführer. Vier Strecken, vier Züge, acht Modi.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0d11",
+  "theme_color": "#0b0d11",
+  "lang": "de",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
