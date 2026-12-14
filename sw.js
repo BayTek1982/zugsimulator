@@ -1,5 +1,5 @@
 /* FAHRT FREI – Service Worker: erst das Netz, sonst der Zwischenspeicher (damit Updates sofort ankommen) */
-const CACHE = 'fahrtfrei-v1';
+const CACHE = 'fahrtfrei-v2';
 const FILES = ['./', 'index.html', 'manifest.json', 'js/util.js', 'js/routes.js', 'js/gfx.js', 'js/tex.js', 'js/post.js', 'js/world.js', 'js/scenery.js', 'js/train.js', 'js/audio.js', 'js/sim.js', 'js/hud.js', 'js/main.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES).catch(() => {})).then(() => self.skipWaiting())); });
