@@ -69,11 +69,13 @@
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     s.connect(b); b.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
   }
+  let sayT = 0;      // geplante Ansage (kommt nach dem Gong)
+  const quiet = () => { clearTimeout(sayT); if (window.speechSynthesis) speechSynthesis.cancel(); };
   const A = {
     init, resume,
     get muted() { return muted; },
-    setMuted(m) { muted = m; if (ctx) set(master.gain, m ? 0 : vol, 0.05); if (m && window.speechSynthesis) speechSynthesis.cancel(); },
-    setSpeech(b) { speech = b; if (!b && window.speechSynthesis) speechSynthesis.cancel(); },
+    setMuted(m) { muted = m; if (ctx) set(master.gain, m ? 0 : vol, 0.05); if (m) quiet(); },
+    setSpeech(b) { speech = b; if (!b) quiet(); },
     click() { tone(880, 0.05, 0, 0.08, 'triangle'); },
     select() { tone(660, 0.07, 0, 0.1, 'triangle'); tone(990, 0.09, 0.06, 0.08, 'triangle'); },
     radio() { tone(1320, 0.07, 0, 0.1, 'square'); tone(1760, 0.09, 0.09, 0.08, 'square'); burst(1800, 0.8, 0.25, 0.02, 0.06); },
@@ -93,10 +95,10 @@
         if (withGong) A.gong();
         const u = new SpeechSynthesisUtterance(txt); u.lang = 'de-DE'; u.rate = 1.0; u.pitch = 1; u.volume = 0.95; if (voice) u.voice = voice;
         if (speechSynthesis.pending) speechSynthesis.cancel();
-        setTimeout(() => { try { speechSynthesis.speak(u); } catch (e) { /* egal */ } }, withGong ? 1500 : 0);
+        clearTimeout(sayT); sayT = setTimeout(() => { try { speechSynthesis.speak(u); } catch (e) { /* egal */ } }, withGong ? 1500 : 0);
       } catch (e) { /* Sprachausgabe fehlt – kein Problem */ }
     },
-    hush() { if (window.speechSynthesis) speechSynthesis.cancel(); },
+    hush() { quiet(); },
     // st: { v, lever, brk, eb, tunnel 0..1, inside 0..1, rain 0..1, diesel, freight, horn, buzz, pzb, s, joints, on }
     update(st, dt) {
       if (!ctx || !V) return;

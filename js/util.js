@@ -51,6 +51,15 @@
   };
   U.esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // Hinweise nennen am Handy die Knöpfe auf dem Bildschirm statt der Tastatur (U.touch setzt das Hauptprogramm)
+  U.touch = false;
+  const KEYS = { T: 'TÜREN', W: 'Hebel nach oben', S: 'Hebel nach unten', X: 'Hebel in die Mitte', H: 'HORN', Q: 'SCHNELLBREMSE', Leertaste: 'WACHSAM' };
+  U.keys = function (s) {
+    if (!U.touch || !s) return s;
+    return s.replace(/<kbd>([^<]+)<\/kbd>/g, (m, k) => '<kbd>' + (KEYS[k] || k) + '</kbd>').replace(/ \(LEERTASTE\)/g, '').replace(/LEERTASTE/g, 'WACHSAM').replace(/mit der Leertaste/g, 'mit „Wachsam“')
+      .replace(/\(T\)/g, '(Knopf TÜREN)').replace(/\(H\)/g, '(Knopf HORN)').replace(/· Q LÖST/g, '· NOCHMAL TIPPEN LÖST').replace(/– T schließt/g, '– TÜREN tippen').replace(/^T öffnet die Türen/, 'TÜREN tippen');
+  };
+
   // lokaler Speicher (kann im Artefakt fehlen)
   U.store = {
     get(k, def) { try { const v = localStorage.getItem('fahrtfrei.' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },

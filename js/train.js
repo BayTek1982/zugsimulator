@@ -187,8 +187,8 @@
   function aircon(z) {
     return [T(U.box(1.9, 0.3, 3.1, 0, 4.12, z), 0x9a9da2), T(U.box(1.6, 0.02, 2.5, 0, 4.28, z), 0x45484c), T(U.xf(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 14), 0, 4.295, z - 0.65), 0x2c2e31), T(U.xf(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 14), 0, 4.295, z + 0.65), 0x2c2e31)];
   }
-  function parts(def, type, variant) {
-    const key = def.id + type + (type in WLEN ? variant : ''); if (cache[key]) return cache[key];
+  function parts(def, type, variant, pan) {      // pan = mit gehobenem Stromabnehmer
+    const key = def.id + type + (type in WLEN ? variant : '') + (pan ? 'p' : ''); if (cache[key]) return cache[key];
     const len = type in WLEN ? WLEN[type] : def.carLen, p = [], hb = len / 2 - (type in WLEN ? 2.5 : 3.7);
     p.push(...bogie(hb), ...bogie(-hb));
     let body = null, mat = null;
@@ -209,11 +209,12 @@
       while (zz < ul / 2 - 0.5) { const l = Math.min(ul / 2 - zz, 0.9 + ur() * 1.9); p.push(T(U.box(2.3 + ur() * 0.34, 0.4 + ur() * 0.22, l - 0.12, 0, 0.6, zz + l / 2), [0x202226, 0x2a2c30, 0x35373b, 0x1a1b1e][(ur() * 4) | 0])); zz += l; }
       if (type !== 'L') {
         p.push(...aircon(type === 'M' ? 5 : -2), ...aircon(type === 'M' ? -5 : -8), T(U.box(0.22, 0.09, len - 9, 0.75, 4.02, 0), 0x6d7075));
-        p.push(T(U.box(2.0, 2.6, 0.5, 0, 2.3, -len / 2 - 0.2), 0x17181a));          // Faltenbalg zum nächsten Wagen
+        p.push(T(U.box(2.3, 2.85, 0.5, 0, 2.18, -len / 2 - 0.2), 0x17181a));          // Faltenbalg zum nächsten Wagen
+        if (type === 'M') p.push(T(U.box(2.3, 2.85, 0.5, 0, 2.18, len / 2 + 0.2), 0x17181a));
       } else p.push(T(U.box(1.8, 0.2, 5.5, 0, 4.12, 0), 0x6d7075), T(U.box(0.22, 0.09, len - 4, 0.75, 4.1, 0), 0x55585d));
       if (type !== 'M') p.push(T(U.box(2.3, 0.34, 0.5, 0, 0.44, len / 2 - 0.75), 0x1b1c1f), T(U.box(0.3, 0.26, 0.8, 0, 0.8, len / 2 - 0.1), 0x151618));   // Schienenräumer und Kupplung an der Spitze
       if (type === 'L') p.push(T(U.box(2.3, 0.34, 0.5, 0, 0.44, -len / 2 + 0.75), 0x1b1c1f), T(U.box(0.3, 0.26, 0.8, 0, 0.8, -len / 2 + 0.1), 0x151618));
-      if (def.elec && (type === 'L' || type === 'M' && !cache[def.id + 'pn'])) { p.push(...panto(type === 'L' ? 5.5 : 2)); if (type === 'L') p.push(...panto(-5.5)); }
+      if (pan) p.push(...panto(type === 'L' ? -5.5 : 2));
     }
     const gear = U.merge(p, true); for (const q of p) q.dispose();
     gear.keepGeo = true; if (body) body.keepGeo = true;
@@ -244,7 +245,7 @@
     [['SIFA', '#e9e7df', 0], ['PZB', '#3a78d8', 1], ['FREI', '#e9e7df', 0], ['BEFEHL', '#e9c229', 0], ['WACHSAM', '#e9e7df', 0], ['SAND', '#e9e7df', 0], ['LICHT', '#3fae5a', 1], ['PFEIFE', '#e9c229', 0]].forEach((b, i) => button(cx - 438 + (i % 4) * 60, 186 + Math.floor(i / 4) * 62, b[1], b[2], b[0]));
     // rechts: Türen, Störung, Funk
     panel(cx + 220, 150, 250, 150);
-    [['TÜR L', '#3fae5a', 1], ['TÜR R', '#3fae5a', 0], ['ZWANG', '#c0281c', 0], ['STÖRUNG', '#c0281c', 0], ['HEIZUNG', '#e9e7df', 0], ['LÜFTER', '#e9e7df', 1], ['SA', '#e9c229', 0], ['NOT', '#c0281c', 0]].forEach((b, i) => button(cx + 252 + (i % 4) * 60, 186 + Math.floor(i / 4) * 62, b[1], b[2], b[0]));
+    [['TÜR L', '#3fae5a', 0], ['TÜR R', '#3fae5a', 1], ['ZWANG', '#c0281c', 0], ['STÖRUNG', '#c0281c', 0], ['HEIZUNG', '#e9e7df', 0], ['LÜFTER', '#e9e7df', 1], ['SA', '#e9c229', 0], ['NOT', '#c0281c', 0]].forEach((b, i) => button(cx + 252 + (i % 4) * 60, 186 + Math.floor(i / 4) * 62, b[1], b[2], b[0]));
     // vorn in der Mitte: Fahrschalter-Kulisse und Schlüsselschalter
     panel(cx - 200, 170, 150, 130); g.fillStyle = '#0c0d0f'; g.fillRect(cx - 135, 186, 16, 98); for (let k = 0; k < 7; k++) { g.fillStyle = '#c9ced4'; g.fillRect(cx - 112, 190 + k * 15, 10, 2); } label('FAHREN', cx - 160, 196, 8); label('BREMSEN', cx - 160, 276, 8);
     panel(cx + 50, 170, 150, 130); g.fillStyle = '#17181a'; g.beginPath(); g.arc(cx + 95, 228, 24, 0, 6.283); g.fill(); g.fillStyle = '#9aa0a8'; g.fillRect(cx + 92, 206, 6, 44); label('RICHTUNG', cx + 95, 270, 8);
@@ -306,8 +307,10 @@
     const group = new THREE.Group(), cars = [], n = cons.cars.length;
     const white = glowMat('gw', 1, 0.96, 0.86), red = glowMat('gr', 1, 0.05, 0.03), lampG = cache.lampG || (cache.lampG = Object.assign(new THREE.BoxGeometry(0.24, 0.13, 0.06), { keepGeo: true }));
     setEnv(env.em, env.hdr);
+    // Gehoben ist ein Stromabnehmer, bei langen Schnellzügen zwei
+    const mid = cons.cars.map((c, k) => (c.type === 'M' || c.type === 'L' ? k : -1)).filter((k) => k >= 0), up = !def.elec ? [] : mid.length > 3 ? [mid[0], mid[mid.length - 1]] : mid.slice(0, 1);
     cons.cars.forEach((cd, k) => {
-      const pr = parts(def, cd.type === 'B' ? 'A' : cd.type, k % 3), obj = new THREE.Group(), flip = cd.type === 'B';
+      const pr = parts(def, cd.type === 'B' ? 'A' : cd.type, k % 3, up.includes(k)), obj = new THREE.Group(), flip = cd.type === 'B';
       if (pr.body) { const m = new THREE.Mesh(pr.body, pr.mat); m.castShadow = true; m.receiveShadow = true; obj.add(m); }
       const gm = new THREE.Mesh(pr.gear, propMat()); gm.castShadow = true; obj.add(gm);
       const car = { obj, off: cd.off, hb: pr.hb, flip, len: pr.len };

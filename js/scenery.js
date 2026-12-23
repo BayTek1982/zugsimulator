@@ -91,7 +91,7 @@
       leafyF: cards([{ w: 8.4, h: 9.0, ry: 0, u0: 0.252, u1: 0.498, v0: 0.004, v1: 0.496 }, { w: 8.4, h: 9.0, ry: 1.047, u0: 0.502, u1: 0.748, v0: 0.004, v1: 0.496 }, { w: 8.4, h: 9.0, ry: 2.094, u0: 0.252, u1: 0.498, v0: 0.004, v1: 0.496 }], 5.4, 9),
       bush: treeGeo(37, { trunk: false, per: 3, c: [0, 0.5, 0], y0: 0, y1: 2.3, rad: 1.7, up: 1.3, floor: -0.2, lobes: [[0, 1.1, 0, 1.25], [0.9, 0.8, 0.3, 1.0], [-0.8, 0.85, -0.4, 1.0], [0.1, 0.8, -0.9, 0.9]] }),
       tuft: cards([{ w: 1.5, h: 0.95, ry: 0, u0: 0, u1: 0.5 }, { w: 1.5, h: 0.95, ry: 1.2, u0: 0.5, u1: 1 }, { w: 1.5, h: 0.95, ry: 2.3, u0: 0, u1: 0.5 }], 0.5, 0.95),
-      plane: keepG(new THREE.PlaneGeometry(1, 1)), lamp: keepG(new THREE.CircleGeometry(0.105, 14)),
+      plane: keepG(new THREE.PlaneGeometry(1, 1)), lamp: keepG(new THREE.CircleGeometry(0.105, 14)), hand: keepG(U.box(1, 1, 0.012, 0, 0.42, 0)),
       person: personParts(),
       tower: white(new THREE.CylinderGeometry(1.3, 2.3, 90, 10)), blade: white(new THREE.BoxGeometry(1.7, 40, 0.5)), hub: white(new THREE.BoxGeometry(3.4, 3.6, 9)),
       depth: {},
@@ -100,6 +100,11 @@
       cars: [0xc5281c, 0x2456a8, 0xe6e6e6, 0x1d1f22, 0x8a9096, 0xd9a520, 0x2f7d4a].map((h) => c(h)), shirts: [0x8a3a35, 0x34507a, 0xcfcac0, 0x2a2d33, 0x4a6a52, 0xa88a4a, 0x5d4f72, 0x4f7480, 0x8a8f96, 0x1f3a5c, 0x6b4038, 0x3d4a3a, 0xb9b4a6, 0x23262c].map((h) => c(h)),
       trousers: [0x25324a, 0x1c1d21, 0x4a4d52, 0x5a4634, 0x7d7458, 0x2f3d2e].map((h) => c(h)), skins: [0xe6c3a2, 0xd9a981, 0xb98660, 0x8a5c3c, 0xf0d2b8].map((h) => c(h)), hairs: [0x1a1512, 0x3d2a1c, 0x6b4a2a, 0xb89858, 0x8d8d8d, 0x7a3418].map((h) => c(h)),
     };
+    if (W.snow) {      // Schnee auf Dächern, Straßen und Autodächern
+      const sn = c(0xeef2f7), so = (o, t) => o.lerp(sn, t);
+      S.roofs.forEach((o) => { so(o, 0.8); o.multiplyScalar(1.5); }); so(S.col.roof, 0.85); so(S.col.asphalt, 0.3); so(S.col.kerb, 0.7);
+      S.col.car = sn;
+    }
     if (W.q.shadows) for (const nm of ['leafy', 'conif']) S.depth[nm] = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: W.mats[nm].map, alphaTest: 0.4 });
     // Tafeln entlang der Strecke
     const B = []; let prev = path.limits[0][1];
@@ -109,8 +114,10 @@
       if (v < prev) { const d = U.clamp(Math.round((((prev / 3.6) ** 2 - (v / 3.6) ** 2) / 0.9) / 50) * 50 + 150, 300, 3200); if (s - d > 60) B.push({ s: s - d, kind: 'lf6', txt: String(v) }); }
       prev = v;
     }
-    for (const x of path.cross) B.push({ s: x - 380, kind: 'P', txt: '' });
+    for (const x of path.cross) B.push({ s: Math.max(x - 380, path.stations[0].h + 80), kind: 'P', txt: '' });      // nie hinter dem Startpunkt
     for (const st of path.stations) B.push({ s: st.h, kind: 'H', txt: '', lat: -2.95, y: 2.5 });
+    // Ankündigungen und Pfeiftafeln weichen anderen Tafeln und Signalen nach hinten aus
+    for (const b of B) if (b.kind === 'lf6' || b.kind === 'P') { let g = 0; while (g++ < 20 && (B.some((o) => o !== b && Math.abs(o.s - b.s) < 14) || path.signals.some((o) => Math.abs(o.s - b.s) < 14))) b.s -= 15; }
     S.boards = B;
     return S;
   }
@@ -132,7 +139,7 @@
       }
       run = [];
     };
-    for (let i = C.i0; i <= C.i1; i += 2) { if (tun[i]) { run.push(i); if (i % 6 === 0) for (const lat of [-4.5, 9.0]) { W.frameM(i * DS, lat, 4.3, 0, Mx); C.BG.box(Mx, 0.12, 0.22, 1.1, 0, 0, 0, _c.setRGB(1, 0.8, 0.5).multiplyScalar(1.4 * W.glowK)); } } else flush(); }
+    for (let i = C.i0; i <= C.i1; i += 2) { if (tun[i]) { run.push(i); if (i % 6 === 0) for (const lat of [-4.1, 8.6]) { W.frameM(i * DS, lat, 4.3, 0, Mx); C.BG.box(Mx, 0.12, 0.22, 1.1, 0, 0, 0, _c.setRGB(1, 0.8, 0.5).multiplyScalar(1.4 * W.glowK)); } } else flush(); }
     flush();
     for (const t of path.tunnels) for (const end of [0, 1]) {
       const s = t[end], i = Math.round(s / DS); if (i < C.i0 || i >= C.i1) continue;
@@ -242,6 +249,12 @@
         const g = ZS.grid(rows, 6, (i, j, o) => { const k = COLS[j]; o.x = path.px[i] + Math.cos(path.hd[i]) * k[0]; o.z = path.pz[i] - Math.sin(path.hd[i]) * k[0]; o.y = path.py[i] + k[1]; o.u = k[2]; o.v = (i * DS) / 4; }, 0, rows.length - 1, side);
         const m = new THREE.Mesh(g, W.mats.plat); m.receiveShadow = true; C.group.add(m);
       }
+      // Lichtfleck auf dem Bahnsteig (nur wenn die Lampen brennen); wird am Bahnsteigrand abgeschnitten
+      const pool = (s, side) => {
+        if (!(W.pal.em > 0)) return; const q = 0.17 * W.pal.em * W.glowK; _c.setRGB(q, q * 0.86, q * 0.62);
+        const at = (ds, lat) => { path.pos(s + ds, lat, P); return { x: P.x, y: P.y + 0.785, z: P.z }; }, l0 = side < 0 ? -7.15 : TG + 1.7, l1 = side < 0 ? -1.7 : TG + 7.15;
+        C.BL.quad(at(5, l1), at(-5, l1), at(-5, l0), at(5, l0), _c, [1, 1, 0, 1, 0, 0, 1, 0]);
+      };
       const shed = st.big, canopy = shed ? 0 : 34, PL = [[], []], em = W.pal.em > 0, hw = (st.big ? 64 : 28) / 2 + 5;
       for (let sp = st.p0 + 5, k = 0; sp < st.p1 - 2; sp += 10, k++) {
         if (sp < C.s0 || sp >= C.s1) continue;
@@ -252,16 +265,17 @@
             B.box(Mx, 4.6, 0.14, 10.2, 0, 4.52, 0, col.roof); B.box(Mx, 4.7, 0.3, 0.1, 0, 4.36, -5.05, col.white); B.box(Mx, 4.7, 0.3, 0.1, 0, 4.36, 5.05, col.white);
             B.box(Mx, 0.2, 3.7, 0.2, -side * 0.2, 2.61, 0, col.post); B.box(Mx, 4.2, 0.22, 0.14, 0, 4.34, 0, col.post); B.box(Mx, 0.14, 0.2, 10.2, -side * 0.2, 4.34, 0, col.post);
             C.BG.box(Mx, 0.25, 0.06, 1.6, 0, 4.2, 0, _c.setRGB(1, 0.93, 0.78).multiplyScalar((em ? 1.5 : 0.25) * W.glowK));
-            if (k % 2 === 0) {     // Wetterschutz aus Glas
-              C.BW.box(Mx, 0.03, 1.9, 4.4, -side * 1.9, 1.75, 0, col.white); for (const dz of [-2.2, 2.2]) { C.BW.box(Mx, 1.3, 1.9, 0.03, -side * 1.25, 1.75, dz, col.white); B.box(Mx, 0.07, 2.1, 0.07, -side * 1.9, 1.81, dz, col.post); B.box(Mx, 0.07, 2.1, 0.07, -side * 0.6, 1.81, dz, col.post); }
-              B.box(Mx, 0.06, 0.06, 4.4, -side * 1.9, 2.84, 0, col.post); B.box(Mx, 0.42, 0.05, 3.6, -side * 1.6, 1.21, 0, col.bench); B.box(Mx, 0.06, 0.45, 0.06, -side * 1.6, 0.98, -1.5, col.dark); B.box(Mx, 0.06, 0.45, 0.06, -side * 1.6, 0.98, 1.5, col.dark);
+            pool(sp, side * 1);
+            if (k % 2 === 0) {     // Wetterschutz aus Glas (Rückwand am Zaun, offen zum Gleis)
+              C.BW.box(Mx, 0.03, 1.9, 4.4, side * 1.9, 1.75, 0, col.white); for (const dz of [-2.2, 2.2]) { C.BW.box(Mx, 1.3, 1.9, 0.03, side * 1.25, 1.75, dz, col.white); B.box(Mx, 0.07, 2.1, 0.07, side * 1.9, 1.81, dz, col.post); B.box(Mx, 0.07, 2.1, 0.07, side * 0.6, 1.81, dz, col.post); }
+              B.box(Mx, 0.06, 0.06, 4.4, side * 1.9, 2.84, 0, col.post); B.box(Mx, 0.42, 0.05, 3.6, side * 1.6, 1.21, 0, col.bench); B.box(Mx, 0.06, 0.45, 0.06, side * 1.6, 0.98, -1.5, col.dark); B.box(Mx, 0.06, 0.45, 0.06, side * 1.6, 0.98, 1.5, col.dark);
             } else {               // Zuganzeiger
               B.box(Mx, 0.14, 0.5, 1.7, 0, 3.55, 0, col.black); B.box(Mx, 0.05, 0.5, 0.05, 0, 4.05, -0.6, col.post); B.box(Mx, 0.05, 0.5, 0.05, 0, 4.05, 0.6, col.post);
               for (const sx of [-1, 1]) { C.BG.box(Mx, 0.02, 0.07, 1.3, sx * 0.075, 3.66, 0, _c.copy(col.amber).multiplyScalar(1.3 * W.glowK)); C.BG.box(Mx, 0.02, 0.05, 0.9, sx * 0.075, 3.5, -0.2, _c.copy(col.amber).multiplyScalar(0.8 * W.glowK)); }
             }
           } else if (k % 2 === 0 && !shed) {          // Lampe
-            B.box(Mx, 0.12, 4.4, 0.12, -side * 1.9, 2.96, 0, col.post); B.box(Mx, 0.9, 0.08, 0.22, -side * 1.5, 5.14, 0, col.post);
-            C.BG.box(Mx, 0.6, 0.05, 0.16, -side * 1.4, 5.08, 0, _c.setRGB(1, 0.93, 0.78).multiplyScalar((em ? 1.6 : 0.2) * W.glowK));
+            B.box(Mx, 0.12, 4.4, 0.12, side * 1.9, 2.96, 0, col.post); B.box(Mx, 1.5, 0.08, 0.22, side * 1.2, 5.14, 0, col.post);
+            pool(sp, side); C.BG.box(Mx, 0.6, 0.05, 0.16, side * 0.8, 5.08, 0, _c.setRGB(1, 0.93, 0.78).multiplyScalar((em ? 1.6 : 0.2) * W.glowK));
           }
           // hinten: Zaun; dazu Bank und Papierkorb
           W.frameM(sp, bk, 0.76, 0, Mx);
@@ -275,6 +289,7 @@
         if (shed && dc <= 78) {      // Bahnhofshalle: Stahlbögen
           let pa = null;
           for (let a = 0; a <= 12; a++) { const th = Math.PI * (1 - a / 12); path.pos(sp, 2.25 + 11.2 * Math.cos(th), P); const pb = { x: P.x, y: P.y + 1.0 + 10.6 * Math.sin(th), z: P.z }; if (pa) B.beam(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z, 0.4, 0.5, col.steel); pa = pb; }
+          for (const lat of [2.25 - 11.2, 2.25 + 11.2]) { W.frameM(sp, lat, 0, 0, Mx); B.box(Mx, 0.5, 2.9, 0.6, 0, -0.3, 0, col.steel); B.box(Mx, 1.1, 1.6, 1.2, 0, -1.2, 0, col.conc); pool(sp, lat < 0 ? -1 : 1); }      // Stützen und Fundament
         }
         // Wartende
         const cnt = st.big ? 5 : (k % 2 ? 2 : 3);
@@ -299,7 +314,11 @@
       if (st.c >= C.s0 && st.c < C.s1) {
         for (const lat of [-6.3, TG + 6.3]) {
           W.frameM(st.c + 4, lat, 0.76, 0, Mx); B.box(Mx, 0.1, 3.0, 0.1, 0, 1.5, 0, col.post); B.box(Mx, 0.72, 0.72, 0.2, 0, 3.3, 0, col.dark);
-          for (const sz of [-1, 1]) { (em ? C.BG : B).box(Mx, 0.6, 0.6, 0.02, 0, 3.3, sz * 0.1, em ? _c.setRGB(1, 0.97, 0.9).multiplyScalar(0.9 * W.glowK) : col.white); B.box(Mx, 0.035, 0.26, 0.012, 0.06, 3.38, sz * 0.115, col.black, 0, 0, 0.5); B.box(Mx, 0.03, 0.19, 0.012, -0.05, 3.34, sz * 0.115, col.black, 0, 0, -1.1); }
+          for (const sz of [-1, 1]) { (em ? C.BG : B).box(Mx, 0.6, 0.6, 0.02, 0, 3.3, sz * 0.1, em ? _c.setRGB(1, 0.97, 0.9).multiplyScalar(0.3 * W.glowK) : col.white);
+            for (let k = 0; k < 12; k++) { const a = (k / 12) * 6.2832, l = k % 3 ? 0.035 : 0.07; B.box(Mx, k % 3 ? 0.014 : 0.024, l, 0.012, Math.sin(a) * 0.25, 3.3 + Math.cos(a) * 0.25, sz * 0.112, col.black, 0, 0, -a); }
+            const cg = new THREE.Group(); cg.matrixAutoUpdate = false; cg.matrix.copy(Mx); C.group.add(cg);      // Zeiger folgen der Spielzeit
+            for (const hour of [true, false]) { const m = new THREE.Mesh(S.hand, W.mats.hand); m.scale.set(hour ? 0.036 : 0.024, hour ? 0.17 : 0.25, 1); m.position.set(0, 3.3, sz * (hour ? 0.122 : 0.128)); m.matrixAutoUpdate = false; cg.add(m); C.hands.push({ m, hour, f: sz }); }
+          }
         }
         W.frameM(st.c - 7, -6.4, 0.76, 0, Mx); B.box(Mx, 0.55, 1.8, 0.8, 0, 0.9, 0, col.machine); C.BG.box(Mx, 0.02, 0.3, 0.4, 0.285, 1.25, 0, _c.setRGB(0.55, 0.8, 1).multiplyScalar((em ? 1.2 : 0.5) * W.glowK));
       }
@@ -387,8 +406,8 @@
         }
         // wartendes Auto
         const cc = S.cars[(rnd() * S.cars.length) | 0], dl = -dir * (5.5 + rnd() * 2);
-        W.frameM(x - dir * 1.7, lat + dl, at(x, lat + dl).y - ty, dir * Math.PI / 2, My);
-        B.box(My, 1.76, 0.56, 4.25, 0, 0.6, 0, cc); B.box(My, 1.6, 0.5, 2.3, 0, 1.12, -0.3, col.dark); B.box(My, 1.5, 0.07, 1.9, 0, 1.4, -0.3, cc); B.box(My, 1.62, 0.5, 0.1, 0, 1.1, -0.3, cc); B.box(My, 1.8, 0.16, 0.2, 0, 0.42, 2.1, col.black); B.box(My, 1.8, 0.16, 0.2, 0, 0.42, -2.1, col.black);
+        W.frameM(x + dir * 1.7, lat + dl, at(x, lat + dl).y - ty, dir * Math.PI / 2, My);
+        B.box(My, 1.76, 0.56, 4.25, 0, 0.6, 0, cc); B.box(My, 1.6, 0.5, 2.3, 0, 1.12, -0.3, col.dark); B.box(My, 1.5, W.snow ? 0.14 : 0.07, 1.9, 0, 1.4, -0.3, S.col.car || cc); B.box(My, 1.62, 0.5, 0.1, 0, 1.1, -0.3, cc); B.box(My, 1.8, 0.16, 0.2, 0, 0.42, 2.1, col.black); B.box(My, 1.8, 0.16, 0.2, 0, 0.42, -2.1, col.black);
         for (const wx of [-0.82, 0.82]) for (const wz of [-1.35, 1.35]) B.box(My, 0.22, 0.64, 0.64, wx, 0.32, wz, col.black);
         C.BG.box(My, 0.3, 0.1, 0.04, 0.6, 0.7, -2.14, _c.setRGB(1, 0.04, 0.02).multiplyScalar(0.9 * W.glowK)); C.BG.box(My, 0.3, 0.1, 0.04, -0.6, 0.7, -2.14, _c.setRGB(1, 0.04, 0.02).multiplyScalar(0.9 * W.glowK));
         if (W.pal.em > 0) C.BG.box(My, 1.3, 0.12, 0.05, 0, 0.6, 2.12, _c.setRGB(1, 0.95, 0.8).multiplyScalar(1.6 * W.glowK));
@@ -406,9 +425,24 @@
   }
   // Viereck, das immer nach oben zeigt
   function flat(B, a, b, c, d, col) { if ((b.z - a.z) * (d.x - a.x) - (b.x - a.x) * (d.z - a.z) > 0) B.quad(a, b, c, d, col); else B.quad(a, d, c, b, col); }
+  // Belegte Rechtecke entlang der Strecke (s = Ort, d = Abstand): Häuser, Kirche – nichts wird doppelt bebaut oder bepflanzt
+  const hit = (C, side, s, d, a, b, gap) => C.occ.some((o) => o[0] === side && Math.abs(o[1] - s) < o[3] + a + gap && Math.abs(o[2] - d) < o[4] + b + gap);
+  const roadD = (big) => (big ? 36 : 33.5);
+  // Liegt der Punkt auf einer Ortsstraße? (längs hinter der ersten Häuserreihe, quer alle 80 m)
+  function onRoad(W, i, s, d, gap) {
+    const tw = W.path.town[i]; if (tw < 0.14) return false; const d0 = roadD(W.path.def.city.some((z) => i * DS >= z[0] && i * DS <= z[1]));
+    return Math.abs(d - d0) < 4 + gap || (tw > 0.35 && d > d0 && Math.abs(s - Math.round(s / 80) * 80) < 3.6 + gap);
+  }
   function houses(W, C, S) {
     const path = W.path, { town, stn, tun, brd, lakeF, lakeS, lakeY, xr, n } = path, city = (s) => path.def.city.some((z) => s >= z[0] && s <= z[1]);
-    C.garden = [];
+    C.garden = []; C.occ = [];
+    // Platz für die Kirche zuerst freihalten (zwischen zwei Querstraßen)
+    const church = [];
+    for (const st of path.stations) {
+      const s = Math.floor((st.c + 160) / 80) * 80 + 42; if (st.big || s < C.s0 - 30 || s >= C.s1 + 30 || s > path.len - 50 || path.inTunnel(s) || path.inBridge(s)) continue;
+      const i = Math.round(s / DS), side = lakeS[i] > 0 ? -1 : 1; if (W.dMax(i, side) < 110) continue;
+      if (s >= C.s0 && s < C.s1) church.push([s, side]); C.occ.push([side, s - 3, 78, 15, 9]);
+    }
     for (let i = C.i0 - (C.i0 % 4) + 4; i < C.i1; i += 4) {
       const tw = town[i]; if (tw < 0.12 || tun[i] || brd[i] || xr[i] > 0.5) continue;
       const s0 = i * DS, big = city(s0);
@@ -417,13 +451,19 @@
         for (let r = 0; r < nr; r++) {
           const hsh = U.hash2(i * 7 + r, side * 13 + path.def.seed), h2 = U.hash2(i + 91, r * 5 + side);
           if (hsh > tw * (0.92 - r * 0.08) || (r > 0 && i % 16 === 0)) continue;                      // alle 80 m bleibt Platz für eine Querstraße
-          const d = (stn[i] > 0.2 && side < 0 ? 40 : 18) + r * (big ? 30 : 25) + h2 * 6;
+          let d = (stn[i] > 0.2 && side < 0 ? 40 : 18) + r * (big ? 30 : 25) + h2 * 6;
+          const block = big && r < 4 && hsh * 31 % 1 < 0.6, ww = block ? 16 : 8 + Math.floor(h2 * 2) * 4, dd = block ? 12 : 7.5, turn = !(hsh * 97 % 1 < 0.5);
+          const d0 = roadD(big);      // halbe Maße quer (hq) und längs (hl) zum Gleis, mit Dachüberstand
+          const hq = turn ? dd / 2 + 1.2 : ww / 2 + 1.2, hl = turn ? ww / 2 + 1.2 : dd / 2 + 1.2;
+          if (Math.abs(d - d0) < hq + 4.3) d = d < d0 && d0 - hq - 4.3 > hq + 7 ? d0 - hq - 4.3 : d0 + hq + 4.3;      // Abstand zur Straße längs
           if (d > W.dMax(i, side) - 25) continue;
           const lat = side < 0 ? FR - d : FL + d, s = s0 + (h2 - 0.5) * 8; W.groundAt(s, lat, Q);
           if (lakeF[i] > 0.2 && side === lakeS[i] && Q.y < lakeY[i] + 1.2) continue;
-          W.frameM(s, lat, Q.y - path.yAt(s) - 0.35, (hsh * 97 % 1 < 0.5 ? 0 : Math.PI / 2) + (h2 - 0.5) * 0.2, Mx);
-          if (big && r < 4 && hsh * 31 % 1 < 0.6) house(C, Mx, 16, 12, 9 + Math.floor(h2 * 4) * 3, 0, S.walls[(hsh * 53 | 0) % 6], S.col.roof);
-          else { house(C, Mx, 8 + Math.floor(h2 * 2) * 4, 7.5, 5.6 + (h2 > 0.6 ? 3 : 0), 2.4 + h2 * 1.4, S.walls[(hsh * 53 | 0) % S.walls.length], S.roofs[(h2 * 29 | 0) % S.roofs.length]); C.garden.push([s, d, side]); }
+          if ((path.rivD[i] < 250 && Q.y < path.rivY[i] + 3) || s - hl < C.s0 + 0.3 || s + hl > C.s1 - 0.3 || hit(C, side, s, d, hl, hq, 0.6) || (tw > 0.3 && d > d0 && Math.abs(s - Math.round(s / 80) * 80) < hl + 3.8)) continue;
+          C.occ.push([side, s, d, hl, hq]);
+          W.frameM(s, lat, Q.y - path.yAt(s) - 0.35, (turn ? Math.PI / 2 : 0) + (h2 - 0.5) * 0.2, Mx);
+          if (block) house(C, Mx, 16, 12, 9 + Math.floor(h2 * 4) * 3, 0, S.walls[(hsh * 53 | 0) % 6], S.col.roof);
+          else { house(C, Mx, ww, dd, 5.6 + (h2 > 0.6 ? 3 : 0), 2.4 + h2 * 1.4, S.walls[(hsh * 53 | 0) % S.walls.length], S.roofs[(h2 * 29 | 0) % S.roofs.length]); C.garden.push([s, d, side]); }
         }
       }
     }
@@ -434,7 +474,7 @@
       for (let i = C.i0; i <= C.i1; i += 2) {
         const dm = W.dMax(i, side), ok = town[i] > 0.16 && !tun[i] && !brd[i] && dm > 62 && !(lakeF[i] > 0.15 && side === lakeS[i]);
         if (!ok) { prev = null; continue; }
-        const d0 = city(i * DS) ? 36 : 33.5, row = [d0 - 4, d0 - 2.7, d0 + 2.7, d0 + 4].map((d) => onMesh(W, i, side, d, 0.13));
+        const d0 = roadD(city(i * DS)), row = [d0 - 4, d0 - 2.7, d0 + 2.7, d0 + 4].map((d) => onMesh(W, i, side, d, 0.13));
         if (prev) { flat(B, prev[0], row[0], row[1], prev[1], cK); flat(B, prev[1], row[1], row[2], prev[2], cA); flat(B, prev[2], row[2], row[3], prev[3], cK); }
         prev = row;
         if (i % 16 === 0 && i + 1 < n && town[i] > 0.4 && dm > 125) {
@@ -448,9 +488,8 @@
         }
       }
     }
-    for (const st of path.stations) {            // Kirche im Dorf
-      const s = st.c + 160; if (st.big || s < C.s0 || s >= C.s1 || s > path.len - 50 || path.inTunnel(s) || path.inBridge(s)) continue;
-      const i = Math.round(s / DS), side = lakeS[i] > 0 ? -1 : 1, lat = side < 0 ? FR - 78 : FL + 78; if (W.dMax(i, side) < 110) continue;
+    for (const [s, side] of church) {            // Kirche im Dorf
+      const lat = side < 0 ? FR - 78 : FL + 78;
       W.groundAt(s, lat, Q); const yy = Q.y - path.yAt(s) - 0.3;
       W.frameM(s, lat, yy, 0.3, Mx); house(C, Mx, 20, 9, 8, 5.5, S.walls[0], S.roofs[1], true);
       W.frameM(s - 12.5, lat - 1.2, yy, 0.3, Mx); house(C, Mx, 5, 5, 19, 0, S.walls[0], S.roofs[1], true);
@@ -465,8 +504,10 @@
   function plants(W, C, S) {
     const path = W.path, { town, stn, tun, brd, lakeF, lakeS, lakeY, py, n } = path, q = W.q, rnd = U.rng(5000 + C.ci * 13 + path.def.seed), th = path.def.theme;
     const conShare = { berg: 0.8, tal: 0.35, see: 0.2, ebene: 0.15 }[th], L = { leafyA: [], leafyB: [], leafyF: [], conif: [], bush: [], tuft: [] }, dim = W.night ? 0.3 : 1;
-    const nearX = (s) => path.cross.some((x) => Math.abs(s - x) < 7);
-    const blocked = (i, side, d, s) => (stn[i] > 0.35 && d < 48) || (brd[i] && (path.bridges[brd[i] - 1][2] === 'fluss' || d < 14)) || (tun[i] && d < 3) || nearX(s) || (lakeF[i] > 0.1 && side === lakeS[i] && Q.y < lakeY[i] + 1.0);
+    const nearX = (s) => path.cross.some((x) => Math.abs(s - x) < 8.5);
+    const blocked = (i, side, d, s) => (stn[i] > 0.35 && d < 48) || (brd[i] && (path.bridges[brd[i] - 1][2] === 'fluss' || d < 14)) || (tun[i] && d < 3) || nearX(s) || (lakeF[i] > 0.1 && side === lakeS[i] && Q.y < lakeY[i] + 1.0) || (path.rivD[i] < 250 && Q.y < path.rivY[i] + 2.4);
+    // Rechts vom Gleis bleibt ein Streifen frei, dort fährt die Seitenkamera
+    const lane = (side, d, r) => side < 0 && d < 10.5 + r;
     const N = Math.round(q.trees * 300);
     for (let k = 0; k < N; k++) {
       const s = C.s0 + rnd() * (C.s1 - C.s0), side = rnd() < 0.5 ? -1 : 1, r = rnd(), d = 8 + 680 * Math.pow(r, 2.3), i = U.clamp(Math.round(s / DS), 0, n - 1), r2 = rnd(), r3 = rnd();
@@ -474,7 +515,7 @@
       W.groundAt(s, side < 0 ? FR - d : FL + d, Q);
       const f = W.forest(Q.x, Q.z), hh = Q.y - py[i];
       if (!(f > 0 || r2 < 0.05 || (d < 26 && r2 < 0.2))) continue;
-      if ((town[i] > 0.45 && r2 > 0.25 && d < 240) || blocked(i, side, d, s) || hh > 100) continue;
+      if ((town[i] > 0.45 && r2 > 0.25 && d < 240) || blocked(i, side, d, s) || hh > 100 || lane(side, d, 6) || onRoad(W, i, s, d, 2) || hit(C, side, s, d, 0, 0, 2.6)) continue;
       const con = r3 < conShare + (hh > 45 ? 0.3 : 0), sc = 0.8 + rnd() * 0.85, t = [Q.x, Q.y - 0.25, Q.z, rnd() * 6.283, sc, sc * (0.9 + rnd() * 0.35), rnd(), rnd()];
       (con ? L.conif : d > 150 ? L.leafyF : rnd() < 0.5 ? L.leafyA : L.leafyB).push(t);
     }
@@ -485,7 +526,7 @@
       if (d > W.dMax(i, side) - 4) continue;
       W.groundAt(s, side < 0 ? FR - d : FL + d, Q);
       const hedge = U.fbm(s / 55 + side * 7.3, d / 26 + 2, 2);
-      if (!(hedge > 0.56 || W.forest(Q.x, Q.z) > -0.04 || r2 < 0.06) || blocked(i, side, d, s) || (town[i] > 0.5 && d > 14)) continue;
+      if (!(hedge > 0.56 || W.forest(Q.x, Q.z) > -0.04 || r2 < 0.06) || blocked(i, side, d, s) || (town[i] > 0.5 && d > 14) || lane(side, d, 3) || onRoad(W, i, s, d, 1.2) || hit(C, side, s, d, 0, 0, 1.2)) continue;
       L.bush.push([Q.x, Q.y - 0.1, Q.z, rnd() * 6.283, sc, sc * (0.75 + rnd() * 0.5), rnd(), rnd()]);
     }
     // Gärten: Hecken und ein Baum am Haus
@@ -493,7 +534,7 @@
       const i = U.clamp(Math.round(gdn[0] / DS), 0, n - 1), side = gdn[2];
       for (let k = 0; k < 5; k++) {
         const s = gdn[0] + (rnd() - 0.5) * 22, d = gdn[1] + (rnd() < 0.5 ? -1 : 1) * (6.5 + rnd() * 3.5), sc = 0.6 + rnd() * 0.6;
-        if (d < 8 || d > W.dMax(i, side) - 4 || Math.abs(d - 33.5) < 5.5 || Math.abs(d - 36) < 5.5) continue;
+        if (d < 8 || d > W.dMax(i, side) - 4 || lane(side, d, k ? 3 : 6) || onRoad(W, i, s, d, 1.4) || hit(C, side, s, d, 0, 0, k ? 0.9 : 2)) continue;
         W.groundAt(s, side < 0 ? FR - d : FL + d, Q);
         if (k === 0 && rnd() < 0.55) { const ts = 0.5 + rnd() * 0.35; (rnd() < 0.5 ? L.leafyA : L.leafyB).push([Q.x, Q.y - 0.25, Q.z, rnd() * 6.283, ts, ts * (0.9 + rnd() * 0.3), rnd(), rnd()]); }
         else L.bush.push([Q.x, Q.y - 0.1, Q.z, rnd() * 6.283, sc, sc * (0.7 + rnd() * 0.4), rnd(), rnd()]);
@@ -519,6 +560,7 @@
         im.setColorAt(k, _tc);
       });
       im.frustumCulled = false; im.receiveShadow = false; C.group.add(im);
+      if (nm === 'leafyA' || nm === 'leafyB' || nm === 'bush') C.lod.push({ im, geo: S[nm], bush: nm === 'bush' });
       if (nm === 'tuft') C.tuft = im;
       else if (nm !== 'leafyF' && S.depth[mk]) { im.customDepthMaterial = S.depth[mk]; C.casters.push(im); }
     }

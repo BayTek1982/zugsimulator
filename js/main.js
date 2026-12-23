@@ -31,11 +31,20 @@
   const ATT = ['chase', 'track', 'side', 'bird', 'track'];
   const label = (list, v) => (list.find((x) => x[0] === v) || list[0])[1];
 
-  const cfg = Object.assign({ mode: 'regio', diff: 1, route: 'lindental', train: 'falke', weather: 'clear', time: 'day', quality: 'hoch', sound: true, speech: true, cam: 0 }, U.store.get('cfg', {}));
+  const cfg = Object.assign({ mode: 'regio', diff: 1, route: 'lindental', train: 'falke', weather: 'clear', time: 'day', quality: 'auto', sound: true, speech: true, cam: 0 }, U.store.get('cfg', {}));
+  // Handy oder Tablet? Dann gleich die Knöpfe auf dem Bildschirm zeigen
+  const phone = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  if (!cfg.qv) { cfg.qv = 1; if (cfg.quality === 'hoch') cfg.quality = 'auto'; }      // früher stand überall fest „hoch“
   if (!MODES.some((m) => m.id === cfg.mode)) cfg.mode = 'regio';
   if (!ZS.Routes.DEFS.some((d) => d.id === cfg.route)) cfg.route = 'lindental';
   if (!ZS.Train.TRAINS.some((d) => d.id === cfg.train)) cfg.train = 'falke';
-  if (!QUAL[cfg.quality]) cfg.quality = 'hoch';
+  if (cfg.quality !== 'auto' && !QUAL[cfg.quality]) cfg.quality = 'auto';
+  // Grafikstufe: „Automatisch“ beginnt am PC mit hoch, am Handy mit mittel und geht nach ruckelnden Fahrten eine Stufe herunter
+  const STEPS = ['niedrig', 'mittel', 'hoch'];
+  let autoQ = U.store.get('autoQ', phone ? 'mittel' : 'hoch'); if (!QUAL[autoQ]) autoQ = 'mittel';
+  let prScale = 1, slowT = 0, slowN = 0, fpsT = 0, fpsN = 0;
+  const qual = () => (cfg.quality === 'auto' ? autoQ : cfg.quality);
+  const lowerAuto = () => { const k = STEPS.indexOf(autoQ); if (k > 0) { autoQ = STEPS[k - 1]; U.store.set('autoQ', autoQ); } };
   cfg.diff = U.clamp(cfg.diff | 0, 0, 3); cfg.cam = U.clamp(cfg.cam | 0, 0, CAMS.length - 1);
 
   let renderer, post, scene, camera, world = null, path = null, worldKey = '', state = 'menu', paused = false;
@@ -44,16 +53,29 @@
   const inp = { lever: 0, horn: false, wach: false, door: false, eb: false, act: false }, keys = {}, padPrev = {};
   const effTrain = () => (cfg.mode === 'gueter' ? 'bison' : cfg.train === 'bison' ? 'falke' : cfg.train);
 
+  // Verständliche Meldung, wenn die Grafik fehlt oder abgestürzt ist
+  let lost = false;
+  function trouble(title, text) { $('loading').classList.add('hidden'); $('troubleTitle').textContent = title; $('troubleText').textContent = text; $('trouble').classList.remove('hidden'); $('bReload').onclick = () => location.reload(); }
+  // Merker am Seitenanfang: während der Fahrt ist der Knopf „‹ Start“ ausgeblendet, in Menü und Pause ist er da
+  const uiState = () => { document.documentElement.classList.toggle('fahrt', state === 'result' || (state === 'drive' && !paused)); };
+  function touchOn() { if (U.touch) return; U.touch = true; $('app').classList.add('touch'); $('touch').classList.remove('hidden'); }
+
   // =================== Aufbau ===================
   function init() {
     const canvas = $('gl');
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+    catch (e) { console.error(e); trouble('3D-GRAFIK FEHLT', 'Dein Browser kann hier keine 3D-Grafik (WebGL) anzeigen. Bitte Browser und Grafiktreiber aktualisieren, die Hardwarebeschleunigung einschalten oder einen anderen Browser nehmen.'); return; }
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault(); lost = true; A.silence(); A.hush(); if (cfg.quality === 'auto') lowerAuto();
+      trouble('GRAFIK ANGEHALTEN', 'Das Gerät hat die 3D-Grafik beendet, meist weil der Speicher knapp war. Lade das Spiel neu' + (cfg.quality === 'auto' ? ' – es startet dann mit einfacherer Grafik.' : ' und stelle im SETUP eine niedrigere Grafik ein.'));
+    });
     renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
     post = ZS.Post.create(renderer);
     U.maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(60, 1, 0.5, 9000); scene.add(camera);
+    if (phone) touchOn();
     H.init(); A.setMuted(!cfg.sound); A.setSpeech(cfg.speech); H.sound(cfg.sound);
     buildMenu(); resize(); window.addEventListener('resize', resize); bindInput();
     buildWorld(null); setupAttract();
@@ -62,7 +84,7 @@
   }
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUAL[cfg.quality].pr));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUAL[qual()].pr) * (cfg.quality === 'auto' ? prScale : 1));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // im Menü rückt das Bild nach rechts, damit der Zug neben der Auswahl zu sehen ist
@@ -70,14 +92,14 @@
     camera.updateProjectionMatrix();
     post.setSize();
   }
-  const wKey = (tsr) => [cfg.route, cfg.time, cfg.weather, cfg.quality, tsr ? JSON.stringify(tsr) : ''].join('|');
+  const wKey = (tsr) => [cfg.route, cfg.time, cfg.weather, qual(), tsr ? JSON.stringify(tsr) : ''].join('|');
   function clearTrains() {
     if (train) { scene.remove(train.group); train.dispose(); train = null; }
     for (const a of ai) { scene.remove(a.tn.group); a.tn.dispose(); }
     ai = []; aiT = 14 + Math.random() * 20; trackCam = null;
   }
   function buildWorld(tsr) {
-    const q = QUAL[cfg.quality];
+    const q = QUAL[qual()];
     clearTrains();
     if (world) { scene.remove(world.group); world.dispose(); world = null; }
     path = ZS.Routes.get(cfg.route); path.setLimits(tsr || null);
@@ -120,7 +142,7 @@
     setTimeout(() => { try { fn(); } catch (e) { fail(e); } setTimeout(() => { f.classList.remove('on'); busy = false; }, 150); }, 400);
   }
   function startDrive() {
-    A.resume();
+    A.resume(); prScale = 1; slowT = slowN = fpsT = fpsN = 0;
     veil('Strecke wird aufgebaut …', () => {
       const mode = cfg.mode, D = mode === 'schule' ? Object.assign({}, DIFF[0]) : DIFF[cfg.diff];
       const r = ZS.Routes.get(cfg.route), n = r.stations.length, all = r.stations.map((s) => s.idx), exp = r.stations.filter((s) => s.exp).map((s) => s.idx);
@@ -148,7 +170,7 @@
       sim = ZS.Sim.create({ path, tr: def, cons, stops, sched, pzb: D.pzb, sifa: D.sifa, afb: D.afb, tol: D.tol, slack, clock0: base, late, holds, wetK, strict: D.strict, hornRule: D.hornRule });
       sess = { mode, D, def, sched, title, hints: D.hints, tol: D.tol, pass: !def.freight, last: path.stations[stops[stops.length - 1]].name, first: path.stations[stops[0]].name };
       state = 'drive'; paused = false; lever = 0; hold = 0; detent = false; school = 0; haltT = 0; look = lookT = 0; time = 0;
-      camMode = cfg.cam; trackCam = null;
+      camMode = cfg.cam; trackCam = null; uiState();
       $('app').classList.remove('menu'); $('menu').classList.add('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden');
       H.begin(sim, { tr: def, path, hints: D.hints, sched, title, tol: D.tol });
       if (mode === 'halt') nextHaltRound(true);
@@ -168,7 +190,7 @@
     });
   }
   function nextHaltRound(first) {
-    const k = sim.stopIdx + 1, nx = sim.P[k]; if (!nx) return;
+    const k = sim.stopIdx + (sim.roundMissed ? 0 : 1), nx = sim.P[k]; if (!nx) return;
     const vl = Math.min(path.limitAt(nx.st.h - 700), trDef.vmax, 100) / KMH * 0.92, back = (vl * vl) / (2 * 0.42 * trDef.brake) + 380;
     sim.nextRound(back, vl); lever = 0; trackCam = null;
     H.big('ÜBUNG ' + k + ' VON ' + (sim.P.length - 1), nx.st.name, 'Halte an der H-Tafel – Toleranz ' + sess.tol + ' m', 6);
@@ -177,7 +199,7 @@
   function toMenu() {
     A.hush(); A.silence();
     veil('', () => {
-      state = 'menu'; paused = false; sess = null;
+      state = 'menu'; paused = false; sess = null; uiState();
       $('app').classList.add('menu'); $('menu').classList.remove('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden');
       if (worldKey !== wKey(null)) buildWorld(null); else path.setLimits(null);
       setupAttract(); resize(); refresh();
@@ -185,7 +207,7 @@
   }
   function togglePause(force) {
     if (state !== 'drive') return;
-    paused = force != null ? force : !paused;
+    paused = force != null ? force : !paused; uiState();
     $('pause').classList.toggle('hidden', !paused);
     if (paused) { A.silence(); A.hush(); $('pauseSub').textContent = MODES.find((m) => m.id === sess.mode).name + ' · ' + path.def.name + ' · ' + trDef.name + ' · ' + sess.D.name; }
   }
@@ -198,7 +220,7 @@
         case 'say': H.radio(e.txt, 'DURCHSAGE IM ZUG'); A.say(e.txt, true); break;
         case 'msg': H.banner(e.txt, 'dark', 3.2); A.click(); break;
         case 'warn': H.banner(e.txt, 'yel', 3.5); A.warn(); break;
-        case 'zb': A.alarm(); lever = 0; if (e.why !== 'Hand') H.radio(e.txt + '. Nach dem Stillstand mit der Leertaste lösen.', 'ZUGSICHERUNG'); break;
+        case 'zb': A.alarm(); lever = 0; if (e.why !== 'Hand') H.radio(e.txt + '. Nach dem Stillstand mit der Leertaste lösen.', 'ZUGSICHERUNG', true); break;
         case 'pzb': H.banner('GELBES SIGNAL · WACHSAM DRÜCKEN (LEERTASTE)', 'yel', 4.5); break;
         case 'pzbAck': H.banner('Wachsam bestätigt – Halt erwarten', 'dark', 2); A.click(); break;
         case 'sifa': H.banner('SIFA · LEERTASTE DRÜCKEN', 'yel', 2.6); break;
@@ -212,6 +234,7 @@
           if (good) A.ok(); else A.bad();
           break;
         }
+        case 'missed': if (sess.mode === 'halt' && !e.final) { H.big('VORBEIGEFAHREN', e.name, 'Weiter geht es mit dem nächsten Bahnhof', 3); A.bad(); haltT = 2.2; } break;
         case 'done': finishDrive(); break;
       }
     }
@@ -222,14 +245,14 @@
   const SCHOOL = [
     { t: 'Willkommen in der Fahrschule! Du fährst von <b>{a}</b> über <b>{b}</b> nach <b>{c}</b>. Zuerst die Türen schließen: <kbd>T</kbd>', ok: (S) => S.doors !== 'auf' },
     { t: 'Die Türen schließen sich … gleich meldet der Fahrdienstleiter „Ausfahrt frei“.', ok: (S) => S.doors === 'zu' && S.P[0].cleared },
-    { t: 'Ausfahrt frei! Halte <kbd>W</kbd> gedrückt: Der Fahrhebel geht nach vorn und der Zug fährt an.', ok: (S) => S.v > 4 },
-    { t: 'Sehr gut! Der <b>rote Zeiger</b> am Tacho zeigt das erlaubte Tempo. Beschleunige weiter – der Tempo-Assistent (AFB) passt auf, dass du nicht zu schnell wirst.', ok: (S) => S.v * KMH > S.lim * 0.82 || S.P[1].st.h - S.s < 1500 },
-    { t: 'Jetzt rollen lassen: <kbd>X</kbd> stellt den Hebel in die Mitte. Ein Zug rollt sehr weit – das spart Kraft.', ok: (S) => Math.abs(S.lever) < 0.03 || S.P[1].st.h - S.s < 1100 },
-    { t: 'Rechts unten siehst du, was kommt: Signal, Tempo und der nächste Halt <b>{b}</b>. Fahre weiter, bis es noch etwa 800 m sind.', ok: (S) => S.P[1].st.h - S.s < 850 },
-    { t: 'Jetzt bremsen: Halte <kbd>S</kbd>, bis der Hebel im orangen Bereich steht. Züge brauchen lange Bremswege!', ok: (S) => S.brk > 0.15 || S.P[1].st.h - S.s < 260 },
-    { t: 'Ziele auf die <b>H-Tafel</b> am Ende des Bahnsteigs – die Halte-Hilfe zeigt die Meter. Kurz vor dem Stillstand die Bremse etwas lösen (<kbd>W</kbd>), dann hält der Zug sanft.', ok: (S) => S.stopIdx > 1 || (S.atStop && S.stopIdx === 1) },
+    { t: 'Ausfahrt frei! Halte <kbd>W</kbd> gedrückt: Der Fahrhebel geht nach vorn und der Zug fährt an.', m: 'Ausfahrt frei! Schiebe den Fahrhebel rechts nach oben auf <b>FAHREN</b> – der Zug fährt an.', ok: (S) => S.v > 4 },
+    { t: 'Sehr gut! Das <b>rote Dreieck</b> am Rand des Tachos zeigt das erlaubte Tempo. Beschleunige weiter – der Tempo-Assistent (AFB) passt auf, dass du nicht zu schnell wirst.', ok: (S) => S.v * KMH > S.lim * 0.82 || S.P[1].st.h - S.s < 1500 },
+    { t: 'Jetzt rollen lassen: <kbd>X</kbd> stellt den Hebel in die Mitte. Ein Zug rollt sehr weit – das spart Kraft.', m: 'Jetzt rollen lassen: Stelle den Fahrhebel in die Mitte, er rastet dort ein. Ein Zug rollt sehr weit – das spart Kraft.', ok: (S) => Math.abs(S.lever) < 0.03 || S.P[1].st.h - S.s < 1100 },
+    { t: 'Rechts neben dem Tacho siehst du, was kommt: Signal, Tempo und der nächste Halt <b>{b}</b>. Fahre weiter, bis es noch etwa 800 m sind.', ok: (S) => S.P[1].st.h - S.s < 850 },
+    { t: 'Jetzt bremsen: Halte <kbd>S</kbd>, bis der Hebel im orangen Bereich steht. Züge brauchen lange Bremswege!', m: 'Jetzt bremsen: Ziehe den Fahrhebel nach unten in den roten Bereich. Züge brauchen lange Bremswege!', ok: (S) => S.brk > 0.15 || S.P[1].st.h - S.s < 260 },
+    { t: 'Ziele auf die <b>H-Tafel</b> am Ende des Bahnsteigs – die Halte-Hilfe zeigt die Meter. Kurz vor dem Stillstand die Bremse etwas lösen (<kbd>W</kbd>), dann hält der Zug sanft.', m: 'Ziele auf die <b>H-Tafel</b> am Ende des Bahnsteigs – die Halte-Hilfe zeigt die Meter. Kurz vor dem Stillstand den Hebel etwas nach oben schieben, dann hält der Zug sanft.', ok: (S) => S.stopIdx > 1 || (S.atStop && S.stopIdx === 1) },
     { t: 'Angehalten! Jetzt die Türen öffnen: <kbd>T</kbd>', ok: (S) => S.doors === 'auf' || S.stopIdx > 1 },
-    { t: 'Die Fahrgäste steigen aus und ein. Wenn „Abfahrbereit“ erscheint, schließt <kbd>T</kbd> die Türen – dann wieder <kbd>W</kbd>.', ok: (S) => S.stopIdx > 1 },
+    { t: 'Die Fahrgäste steigen aus und ein. Wenn „Abfahrbereit“ erscheint, schließt <kbd>T</kbd> die Türen – dann wieder <kbd>W</kbd>.', m: 'Die Fahrgäste steigen aus und ein. Wenn „Abfahrbereit“ erscheint, tippe auf <kbd>TÜREN</kbd> und schiebe dann den Hebel wieder nach oben.', ok: (S) => S.stopIdx > 1 },
     { t: 'Nun allein bis <b>{c}</b>: anfahren, rollen, rechtzeitig bremsen, an der H-Tafel halten und die Türen öffnen. Viel Erfolg!', ok: (S) => S.done },
   ];
   function coach() {
@@ -239,7 +262,7 @@
     if (sess.mode === 'schule') {
       while (school < SCHOOL.length - 1 && SCHOOL[school].ok(S)) school++;
       const P = S.P;
-      return SCHOOL[school].t.replace('{a}', P[0].st.name).replace('{b}', P[1].st.name).replace('{c}', P[2].st.name);
+      return ((U.touch && SCHOOL[school].m) || SCHOOL[school].t).replace('{a}', P[0].st.name).replace('{b}', P[1].st.name).replace('{c}', P[2].st.name);
     }
     if (sess.hints < 2 || !ps) return null;
     if (S.atStop) {
@@ -256,15 +279,22 @@
   }
 
   // =================== Ergebnis ===================
+  // Bestwert je Modus, Strecke, Stufe und Zug (in der Fahrschule spielt die Stufe keine Rolle)
+  const bestKey = (train) => ['best', cfg.mode, cfg.route, cfg.mode === 'schule' ? 'x' : cfg.diff, train].join('.');
+  function getBest() {
+    const t = effTrain(), v = U.store.get(bestKey(t), 0); if (v || (t !== 'falke' && t !== 'bison')) return v;
+    return U.store.get(['best', cfg.mode, cfg.route, cfg.diff].join('.'), 0);      // alte Bestwerte ohne Zug zählen für den Standardzug
+  }
   function finishDrive() {
-    const R = sim.result, mode = sess.mode; state = 'result'; A.silence(); A.hush();
-    const key = 'best.' + mode + '.' + cfg.route + '.' + cfg.diff, best = U.store.get(key, 0), rec = !R.fail && R.total > best;
+    const R = sim.result, mode = sess.mode; state = 'result'; uiState(); A.silence(); A.hush();
+    const key = bestKey(effTrain()), best = getBest(), rec = !R.fail && R.total > best;
     if (rec) U.store.set(key, R.total);
-    $('resTitle').innerHTML = R.fail ? 'FAHRT <span>BEENDET</span>' : mode === 'schule' ? 'FAHRSCHULE <span>BESTANDEN</span>' : 'ZIEL <span>ERREICHT</span>';
+    $('resTitle').innerHTML = R.fail ? 'FAHRT <span>BEENDET</span>' : R.missed ? (mode === 'schule' ? 'FAHRSCHULE <span>WIEDERHOLEN</span>' : mode === 'halt' ? 'ÜBUNG <span>BEENDET</span>' : R.lastMissed ? 'ZIEL <span>VERPASST</span>' : 'ZIEL <span>MIT LÜCKEN ERREICHT</span>')
+      : mode === 'schule' ? 'FAHRSCHULE <span>BESTANDEN</span>' : mode === 'halt' ? 'ÜBUNG <span>GESCHAFFT</span>' : 'ZIEL <span>ERREICHT</span>';
     let st = ''; for (let k = 0; k < 5; k++) st += k < R.stars ? '★' : '<s>★</s>';
     $('stars').innerHTML = st + '<b>' + R.total + ' / 1000</b>';
-    const mins = Math.floor(R.time / 60), secs = Math.round(R.time % 60);
-    $('resLead').textContent = (R.fail ? R.fail + ' ' : '') + MODES.find((m) => m.id === mode).name + ' · ' + path.def.name + ' · ' + trDef.name + ' · ' + sess.D.name + ' · ' + (R.dist / 1000).toFixed(1).replace('.', ',') + ' km in ' + mins + ':' + (secs < 10 ? '0' : '') + secs + ' min' + (rec ? ' · NEUER BESTWERT!' : best ? ' · Bestwert ' + best : '');
+    const tSec = Math.round(R.time), mins = Math.floor(tSec / 60), secs = tSec % 60;
+    $('resLead').textContent = (R.fail ? R.fail + ' ' : '') + MODES.find((m) => m.id === mode).name + ' · ' + path.def.name + ' · ' + trDef.name + ' · ' + sess.D.name + ' · ' + (R.dist / 1000).toFixed(1).replace('.', ',') + ' km in ' + mins + ':' + (secs < 10 ? '0' : '') + secs + ' min' + (R.missed ? ' · ' + R.missed + (R.missed === 1 ? ' Halt' : ' Halte') + ' ausgelassen' : '') + (rec ? ' · NEUER BESTWERT!' : best ? ' · Bestwert ' + best : '');
     let t = '<table class="res"><tr><th>HALT</th>' + (sess.sched ? '<th class="r">SOLL</th><th class="r">IST</th><th class="r">ZEIT</th>' : '') + '<th class="r">HALTEPUNKT</th></tr>';
     for (const s of R.stops) {
       t += '<tr><td>' + U.esc(s.name) + '</td>';
@@ -286,7 +316,7 @@
     const tips = { 'Pünktlichkeit': 'Zügig bis ans erlaubte Tempo beschleunigen und später, dafür kräftiger bremsen – so holst du Zeit, ohne zu schnell zu fahren.', 'Haltegenauigkeit': 'Früh anbremsen und die letzten 50 Meter mit wenig Bremse „heranrollen“. Die Halte-Hilfe zeigt die Meter bis zur H-Tafel.',
       'Sicherheit': 'Gelbe Signale sofort mit der Leertaste bestätigen und abbremsen. Die roten Tempo-Tafeln gelten ab der Tafel – vorher bremsen!', 'Fahrkomfort': 'Sanft bremsen: früh beginnen und kurz vor dem Stillstand die Bremse etwas lösen, dann ruckt der Zug nicht.' };
     const tip = $('resTip'); tip.classList.toggle('hidden', !worst || worst[1] / worst[2] > 0.93);
-    if (worst) tip.innerHTML = '<b>Tipp:</b> ' + tips[worst[0]];
+    if (worst) tip.innerHTML = '<b>Tipp:</b> ' + U.keys(tips[worst[0]]);
     $('results').classList.remove('hidden');
     for (let k = 0; k < R.stars; k++) setTimeout(() => A.star(k), 350 + k * 260);
   }
@@ -294,13 +324,47 @@
   // =================== Eingaben ===================
   function nextCam() { if (state !== 'drive') return; camMode = (camMode + 1) % CAMS.length; cfg.cam = camMode; U.store.set('cfg', cfg); trackCam = null; H.cam(CAMS[camMode][1]); A.click(); }
   function toggleSound() { cfg.sound = !cfg.sound; A.setMuted(!cfg.sound); H.sound(cfg.sound); U.store.set('cfg', cfg); refresh(); }
+  // ----- Gamepad: einmal je Bild lesen; padE = gerade eben gedrückte Tasten -----
+  let gp = null; const padE = {};
+  const pb = (i) => (gp && gp.buttons[i] ? gp.buttons[i].value : 0);
+  function pollPad() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : []; gp = null;
+    for (const g of pads) if (g && g.connected) { gp = g; break; }
+    for (let i = 0; i < 16; i++) { const on = pb(i) > 0.5; padE[i] = on && !padPrev[i]; padPrev[i] = on; }
+  }
+  // Menü, Pause und Ergebnis mit dem Gamepad: Steuerkreuz wählt, A drückt, B geht zurück, Start fährt los oder weiter, LB/RB wechselt den Reiter
+  let padSel = null;
+  const padMark = (b) => { if (padSel) padSel.classList.remove('padsel'); padSel = b; if (b) { b.classList.add('padsel'); b.scrollIntoView({ block: 'nearest' }); } };
+  function padMenu() {
+    if (!gp || busy) return;
+    const box = state === 'menu' ? $('menu') : state === 'result' ? $('results') : $('pause'), main = state === 'menu' ? $('bStart') : state === 'result' ? $('bAgain') : $('bResume');
+    const list = [...box.querySelectorAll('button')].filter((b) => !b.disabled && b.offsetParent);
+    if (padSel && !list.includes(padSel)) padMark(null);
+    if (padE[9]) { padMark(null); main.click(); return; }
+    if (padE[1]) { padMark(null); if (state === 'result') toMenu(); else if (state === 'drive') togglePause(false); return; }
+    if (state === 'menu' && (padE[4] || padE[5])) { const tb = [...$('tabs').children], k = tb.findIndex((b) => b.classList.contains('sel')); padMark(null); tb[U.mod(k + (padE[5] ? 1 : -1), tb.length)].click(); return; }
+    if (padE[0]) { (padSel || main).click(); return; }
+    const dx = (padE[15] ? 1 : 0) - (padE[14] ? 1 : 0), dy = (padE[13] ? 1 : 0) - (padE[12] ? 1 : 0); if (!dx && !dy) return;
+    if (!padSel) { padMark(list.find((b) => b.classList.contains('sel') && b.classList.contains('card')) || main); return; }
+    const r = padSel.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let best = null, bd = 1e9;
+    for (const b of list) {
+      if (b === padSel) continue; const q = b.getBoundingClientRect(), x = q.left + q.width / 2 - cx, y = q.top + q.height / 2 - cy, along = dx * x + dy * y, side = Math.abs(dx ? y : x);
+      if (along > 4 && side < along * 1.3 + 12 && along + side * 2.5 < bd) { bd = along + side * 2.5; best = b; }
+    }
+    if (best) padMark(best);
+  }
+  let kbNav = false;      // wurde mit der Tab-Taste ein Knopf ausgewählt?
+  // Enter: ein mit Tab gewählter Knopf wird normal ausgelöst, sonst startet die Fahrt
+  function enterStart(e) { const el = document.activeElement; if (kbNav && el && /^(BUTTON|A)$/.test(el.tagName)) return; e.preventDefault(); startDrive(); }
   function bindInput() {
+    window.addEventListener('pointerdown', () => { kbNav = false; padMark(null); }, true);
+    $('topBtns').addEventListener('click', () => { if (document.activeElement) document.activeElement.blur(); });
     window.addEventListener('keydown', (e) => {
       if (e.repeat) { if (state === 'drive' && /^(Arrow|Space)/.test(e.code)) e.preventDefault(); return; }
-      keys[e.code] = true; A.resume();
-      if (state === 'menu') { if (e.code === 'Enter') startDrive(); return; }
-      if (state === 'result') { if (e.code === 'Enter') startDrive(); else if (e.code === 'Escape') toMenu(); return; }
-      if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
+      keys[e.code] = true; A.resume(); if (e.code === 'Tab') kbNav = true;
+      if (state === 'menu') { if (e.code === 'Enter') enterStart(e); return; }
+      if (state === 'result') { if (e.code === 'Enter') enterStart(e); else if (e.code === 'Escape') toMenu(); return; }
+      if (/^Arrow/.test(e.code) || (e.code === 'Space' && !paused)) e.preventDefault();
       switch (e.code) {
         case 'Escape': case 'KeyP': togglePause(); break;
         case 'KeyC': nextCam(); break;
@@ -323,7 +387,7 @@
     $('bResume').onclick = () => togglePause(false); $('bRestart').onclick = () => { $('pause').classList.add('hidden'); startDrive(); }; $('bQuit').onclick = toMenu;
     $('bAgain').onclick = startDrive; $('bMenu').onclick = toMenu; $('bStart').onclick = startDrive;
     // Tasten und Fahrhebel auf dem Bildschirm
-    window.addEventListener('touchstart', () => { if (!$('app').classList.contains('touch')) { $('app').classList.add('touch'); $('touch').classList.remove('hidden'); } }, { passive: true });
+    window.addEventListener('touchstart', touchOn, { passive: true });
     const press = (id, down, up) => {
       const b = $(id);
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('on'); A.resume(); down(); });
@@ -350,16 +414,13 @@
     }
     lookT = ((keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0)) * 1.15;
     // Gamepad
-    const pads = navigator.getGamepads ? navigator.getGamepads() : []; let p = null;
-    for (const g of pads) if (g && g.connected) { p = g; break; }
-    if (p) {
-      const b = (i) => (p.buttons[i] ? p.buttons[i].value : 0), edge = (i) => { const on = b(i) > 0.5, was = padPrev[i]; padPrev[i] = on; return on && !was; };
-      const rt = b(7), lt = b(6), use = rt > 0.05 || lt > 0.05;
+    if (gp) {
+      const rt = pb(7), lt = pb(6), use = rt > 0.05 || lt > 0.05;
       if (use || padLever) { lever = U.clamp(rt - lt, -1, 1); if (use) inp.act = true; } padLever = use;
-      if (edge(0)) { inp.wach = true; inp.act = true; } if (edge(2)) { inp.door = true; inp.act = true; } if (edge(1)) inp.eb = true;
-      padHorn = b(3) > 0.5; if (edge(9)) togglePause(); if (edge(5)) nextCam();
-      if (Math.abs(p.axes[2] || 0) > 0.25) lookT = -p.axes[2] * 1.15;
-    }
+      if (padE[0]) { inp.wach = true; inp.act = true; } if (padE[2]) { inp.door = true; inp.act = true; } if (padE[1]) inp.eb = true;
+      padHorn = pb(3) > 0.5; if (padE[9]) togglePause(); if (padE[5]) nextCam();
+      if (Math.abs(gp.axes[2] || 0) > 0.25) lookT = -gp.axes[2] * 1.15;
+    } else padHorn = false;
     if (sim.eb) lever = Math.min(lever, 0);
     inp.lever = lever; inp.horn = !!(keys.KeyH || touchHorn || padHorn);
     const tk = $('tKnob'); if (tk) tk.style.top = (50 - lever * 44).toFixed(1) + '%';
@@ -395,6 +456,17 @@
     if (lat < ZS.K.FR - 0.3 || lat > ZS.K.FL + 0.3) { world.groundAt(s, lat, cq); y = Math.max(y, cq.y + 1.7); }
     return out.set(cp.x, y, cp.z);
   }
+  // Wie nah ist die Stelle an einer Bahnhofshalle (hall) bzw. einem Empfangsgebäude (haus)? 0 … 1
+  const nearSt = { hall: 0, haus: 0, steig: 0 };
+  function stationAt(s) {
+    nearSt.hall = nearSt.haus = nearSt.steig = 0;
+    for (const st of path.stations) {
+      const d = Math.abs(s - st.c); if (d > 400) continue;
+      nearSt.haus = Math.max(nearSt.haus, U.smooth((st.big ? 90 : 22) + 30, (st.big ? 90 : 22) + 4, d)); if (st.big) nearSt.hall = Math.max(nearSt.hall, U.smooth(118, 90, d));
+      nearSt.steig = Math.max(nearSt.steig, d < st.len / 2 + 25 ? 1 : 0);
+    }
+    return nearSt;
+  }
   const aim = (s, lat, hgt, out) => { path.pos(U.clamp(s, 0, path.len), lat, cp); return out.set(cp.x, cp.y + hgt, cp.z); };
   function updateCamera(dt) {
     const s = sim.s, v = sim.v, id = state === 'menu' ? ATT[attCam] : CAMS[camMode][0], cab = train.cab;
@@ -409,15 +481,18 @@
       camera.position.copy(V1); camera.up.copy(V3); camera.lookAt(V1.x + V2.x * 60, V1.y + V2.y * 60, V1.z + V2.z * 60);
       fov = 62 + Math.min(8, v * 0.09); near = 0.12; camS = s - 2;
     } else if (id === 'chase') {
-      camPoint(s - 40, -7.4, 6.4, V1); aim(s + 34, 0.4, 2.0, V2); camera.position.copy(V1); camera.lookAt(V2); fov = 58; camS = s - 40;
+      const hl = stationAt(s - 40).hall; camPoint(s - 40, U.lerp(-7.4, -6.3, hl), U.lerp(6.4, 4.7, hl), V1); aim(s + 34, 0.4, 2.0, V2); camera.position.copy(V1); camera.lookAt(V2); fov = 58; camS = s - 40;
     } else if (id === 'side') {
-      const b = Math.min(24, cons.len * 0.42); camPoint(s - b, -15.5, 2.5, V1); aim(s - b + 9, 0, 2.1, V2); camera.position.copy(V1); camera.lookAt(V2); fov = 56; camS = s - b;
+      const b = Math.min(24, cons.len * 0.42); camPoint(s - b, U.lerp(-15.5, -10.2, stationAt(s - b).haus), 2.5, V1); aim(s - b + 9, 0, 2.1, V2); camera.position.copy(V1); camera.lookAt(V2); fov = 56; camS = s - b;
     } else if (id === 'front') {
       aim(s + 1.1, 0, 1.5, V1); aim(s + 70, 0, 1.3, V2); camera.position.copy(V1); camera.lookAt(V2); fov = 76; near = 0.3; camS = s;
     } else if (id === 'bird') {
       camPoint(s - 62, -36, 58, V1); aim(s + 26, 0, 0, V2); camera.position.copy(V1); camera.lookAt(V2); fov = 50; camS = s - 30;
     } else {
-      if (!trackCam || s - cons.len * 0.6 > trackCam.s + 70 || trackCam.s - s > 1100) trackCam = { s: Math.min(path.len - 12, s + 190 + v * 4.5), lat: Math.random() < 0.6 ? -7.6 : -11, h: 1.7 + Math.random() * 2.6 };
+      if (!trackCam || s - cons.len * 0.6 > trackCam.s + 70 || trackCam.s - s > 1100) {
+        const ts = Math.min(path.len - 12, s + 190 + v * 4.5), pl = stationAt(ts).steig;      // am Bahnhof: zwischen Zaun und Gebäude, etwas höher
+        trackCam = { s: ts, lat: pl || Math.random() < 0.6 ? -7.7 : -11, h: (pl ? 3.1 : 1.7) + Math.random() * (pl ? 0.7 : 2.6) };
+      }
       camPoint(trackCam.s, trackCam.lat, trackCam.h, V1); aim(s - Math.min(14, cons.len * 0.3), 0, 2.2, V2); camera.position.copy(V1); camera.lookAt(V2);
       fov = U.clamp((2 * Math.atan(17 / Math.max(1, V1.distanceTo(V2))) * 180) / Math.PI, 9, 58); camS = trackCam.s;
     }
@@ -426,23 +501,35 @@
   }
   function placeAll(dt) { train.place(path, sim.s, 0, 1); updateCamera(dt); }
 
+  // Automatische Grafik: ruckelt es länger, wird zuerst feiner gerechnet als gezeichnet, dann gilt ab der nächsten Fahrt eine Stufe weniger
+  function watchFps(raw) {
+    if (cfg.quality !== 'auto' || raw > 0.5 || time < 3) return;
+    fpsT += raw; fpsN++; if (fpsT < 2) return;
+    const fps = fpsN / fpsT; fpsT = fpsN = 0; slowN = fps < 28 ? slowN + 1 : 0;
+    if (slowN < 3) return; slowN = 0;
+    if (prScale > 0.65) { prScale *= 0.8; resize(); } else if (!slowT) { slowT = 1; lowerAuto(); }
+  }
+
   // =================== Bildschleife ===================
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
-    if (!world || !sim || !train || document.hidden) return;
+    const raw = (now - last) / 1000, dt = U.clamp(raw, 0.001, 0.3); last = now;      // bis 3 Bilder je Sekunde bleibt die Zeit echt
+    if (lost || !world || !sim || !train || document.hidden) return;
     try {
       const drive = state === 'drive' && !paused, run = drive || state === 'menu';
+      const nSub = Math.ceil(dt / 0.05);      // bei wenig Bildern rechnet die Fahrphysik in mehreren kleinen Schritten
+      pollPad(); if (!drive) padMenu();
       if (drive && !busy) {
+        watchFps(raw);
         readInput(dt);
-        sim.step(dt, inp); inp.wach = inp.door = inp.eb = inp.act = false;
-        handleEvents();
+        for (let k = 0; k < nSub && state === 'drive' && !paused; k++) { sim.step(dt / nSub, inp); inp.wach = inp.door = inp.eb = inp.act = false; handleEvents(); inp.lever = lever; }
         if (state === 'drive') {
           H.coach(coach());
           if (haltT > 0) { haltT -= dt; if (haltT <= 0 && !sim.done) veil('Nächster Bahnhof …', () => nextHaltRound(false)); }
         }
       } else if (state === 'menu') {
-        sim.step(dt); sim.ev.length = 0;
+        for (let k = 0; k < nSub; k++) sim.step(dt / nSub);
+        sim.ev.length = 0; world.setClock(sim.clock);
         attT += dt; if (attT > 10) { attT = 0; attCam = (attCam + 1) % ATT.length; trackCam = null; }
         if (sim.done || sim.s > path.len - 400) setupAttract();
       }
@@ -462,7 +549,7 @@
         if (rain) { cab.rain.material.uniforms.uT.value = time; cab.rain.material.uniforms.uAmt.value = wet; cab.rain.material.uniforms.uWipe.value = 1; cab.rain.material.uniforms.uLum.value = (cfg.time === 'night' ? 0.16 : cfg.time === 'dusk' ? 0.5 : 0.85) * (post.on ? 1 : 0.8); cab.wiper.rotation.z = Math.sin(time * 3.4) * 0.95; }
       }
       Gf.u.uTime.value = time;
-      if (state === 'drive') { H.update(sim, run ? dt : 0); if (inCab) H.cab(cab, sim, dt); }
+      if (state === 'drive') { world.setClock(sim.clock); H.update(sim, run ? dt : 0); if (inCab) H.cab(cab, sim, dt); }
       A.update({ on: drive, v: sim.v, lever: sim.doors === 'zu' ? sim.lever : 0, brk: sim.brk, eb: sim.eb, tunnel: world.dark, inside: inCab ? 1 : 0, rain: cfg.weather === 'rain' ? 1 : 0, diesel: !trDef.elec, freight: !!trDef.freight,
         fast: trDef.vmax > 200, horn: drive && sim.horn, buzz: drive && sim.sifaStage >= 2, pzb: drive && !!sim.pzb.ack, joints: path.def.vmax > 200 ? 0 : 25 }, dt);
       post.render(scene, camera);
@@ -539,7 +626,7 @@
     });
     const ot = $('optsTech'), row = (lab, id) => { const r = document.createElement('div'); r.className = 'optRow'; r.innerHTML = '<span>' + lab + '</span><div class="seg" id="' + id + '"></div>'; ot.appendChild(r); };
     row('Grafik', 'segQual'); row('Ton', 'segSound'); row('Ansagen', 'segSpeech');
-    seg('segQual', [['hoch', 'Hoch'], ['mittel', 'Mittel'], ['niedrig', 'Niedrig']], () => cfg.quality, (v) => { cfg.quality = v; });
+    seg('segQual', [['auto', 'Automatisch'], ['hoch', 'Hoch'], ['mittel', 'Mittel'], ['niedrig', 'Niedrig']], () => cfg.quality, (v) => { cfg.quality = v; if (v === 'auto') { autoQ = phone ? 'mittel' : 'hoch'; U.store.set('autoQ', autoQ); } });
     seg('segSound', [['1', 'An'], ['0', 'Aus']], () => (cfg.sound ? '1' : '0'), (v) => { cfg.sound = v === '1'; A.setMuted(!cfg.sound); H.sound(cfg.sound); });
     seg('segSpeech', [['1', 'Gesprochen'], ['0', 'Nur Text']], () => (cfg.speech ? '1' : '0'), (v) => { cfg.speech = v === '1'; A.setSpeech(cfg.speech); });
     for (const b of $('tabs').children) b.onclick = () => { for (const x of $('tabs').children) x.classList.toggle('sel', x === b); for (const p of $('panes').children) p.classList.toggle('sel', p.dataset.pane === b.dataset.tab); A.resume(); A.click(); };
@@ -552,10 +639,10 @@
     for (const b of $('trainCards').children) b.classList.toggle('sel', b.dataset.v === eff);
     for (const el of segs) el._upd();
     for (const b of $('segDiff').children) b.disabled = school;
-    $('diffNote').innerHTML = school ? '<b>Fahrschule:</b> immer mit Tempo-Assistent und allen Hinweisen – die Schwierigkeit spielt hier keine Rolle.' : DIFF[cfg.diff].note;
+    $('diffNote').innerHTML = school ? '<b>Fahrschule:</b> immer mit Tempo-Assistent und allen Hinweisen – die Schwierigkeit spielt hier keine Rolle.' : U.keys(DIFF[cfg.diff].note);
     $('trainNote').innerHTML = cfg.mode === 'gueter' ? 'Im Modus <b>Güterzug</b> fährst du immer den BISON G6 mit ' + d.freight + ' Wagen. Ein anderer Zug schaltet zurück auf die Regionalbahn.' : 'Der <b>BISON G6</b> gehört zum Modus Güterzug – ein Klick darauf wählt diesen Modus.';
-    $('tabMode').textContent = m.name + (school ? '' : ' · ' + DIFF[cfg.diff].name); $('tabRoute').textContent = d.name; $('tabTrain').textContent = t.name; $('tabSetup').textContent = 'Grafik ' + label([['hoch', 'hoch'], ['mittel', 'mittel'], ['niedrig', 'niedrig']], cfg.quality);
-    const best = U.store.get('best.' + cfg.mode + '.' + cfg.route + '.' + cfg.diff, 0);
+    $('tabMode').textContent = m.name + (school ? '' : ' · ' + DIFF[cfg.diff].name); $('tabRoute').textContent = d.name; $('tabTrain').textContent = t.name; $('tabSetup').textContent = 'Grafik ' + label([['auto', 'automatisch'], ['hoch', 'hoch'], ['mittel', 'mittel'], ['niedrig', 'niedrig']], cfg.quality);
+    const best = getBest();
     $('summary').innerHTML = '<b>' + m.name + '</b> · ' + d.name + ' · ' + t.name + ' · ' + label(WEATHER, cfg.weather) + ', ' + label(TIMES, cfg.time) + (school ? '' : ' · ' + DIFF[cfg.diff].name) + (best ? ' · Bestwert <b>' + best + '</b>' : '');
     U.store.set('cfg', cfg);
     if (changed && state === 'menu') {

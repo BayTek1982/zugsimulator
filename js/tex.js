@@ -152,8 +152,16 @@
     } else if (kind === 'gleis') {    // Gleisnummer
       [c, g] = U.canvas(96, 96); w = 0.7; h = 0.7; g.fillStyle = '#0d2f6b'; g.fillRect(0, 0, 96, 96); text(txt, 48, 52, 70, '#fff');
     }
-    const tex = keep(U.tex(c));
-    return (SG[key] = { tex, w, h, mat: new THREE.MeshLambertMaterial({ map: tex, alphaTest: kind === 'lf6' ? 0.5 : 0, side: THREE.DoubleSide }) });
+    const tex = keep(U.tex(c)), mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: kind === 'lf6' ? 0.5 : 0, side: THREE.DoubleSide });
+    // Rückseite: Bahnhofsschilder sind auch von hinten richtig lesbar, Tafeln zeigen dort graues Blech (keine Spiegelschrift)
+    const both = kind === 'name' || kind === 'gleis';
+    mat.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', both
+        ? 'vec4 texelColor = texture2D(map, vec2(gl_FrontFacing ? vUv.x : 1.0 - vUv.x, vUv.y)); texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;'
+        : '#include <map_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.23, 0.24, 0.25);');
+    };
+    mat.customProgramCacheKey = () => (both ? 'schild2' : 'schild1');
+    return (SG[key] = { tex, w, h, mat });
   };
 
   // ---------- Berge am Horizont (Rundbild mit durchsichtigem Himmel) ----------

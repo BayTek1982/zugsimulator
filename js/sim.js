@@ -5,7 +5,7 @@
   const hms = (t) => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600) % 24, m = Math.floor(t / 60) % 60, s = t % 60; return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; };
   const hm = (t) => hms(t).slice(0, 5);
 
-  /* C: { path, tr, cons, stops:[Bahnhof-Nr.], sched, pzb, sifa, afb, tol, slack, clock0, late, holds:[{sig,dur,why}], wetK, strict, hornRule, auto, fast, free } */
+  /* C: { path, tr, cons, stops:[Bahnhof-Nr.], sched, pzb, sifa, afb, tol, slack, clock0, late, holds:[{sig,dur,why}], wetK, strict, hornRule, auto, fast } */
   function create(C) {
     const path = C.path, tr = C.tr, cons = C.cons, m = cons.mass * 1000, me = m * 1.06, vmaxT = tr.vmax, wetK = C.wetK || 1;
     const air = tr.res[2] + (tr.freight ? (cons.cars.length - 1) * 1.1 : 0), pass = !tr.freight;
@@ -14,8 +14,10 @@
     const sigs = path.signals.map((g) => ({ s: g.s, idx: g.idx, name: g.name, exit: g.exit, st: g.st, aspect: 'gruen', hold: null, released: false, stand: 0, told: false }));
     for (const h of C.holds || []) if (sigs[h.sig]) sigs[h.sig].hold = h;
     const byStation = {}; P.forEach((p) => { byStation[p.st.idx] = p; });
+    // Lange Güterzüge starten etwas weiter vorn, damit auch der letzte Wagen auf dem Gleis steht (höchstens bis kurz vor das Ausfahrsignal)
+    const s0 = Math.max(P[0].st.h, Math.min(cons.len + 6, P[0].st.h + 45)); P[0].stopS = s0;
     const S = {
-      C, P, sigs, s: P[0].st.h, v: 0, a: 0, lever: 0, brk: 0, eb: false, ebWhy: '', ebMan: false, t: 0, clock: C.clock0 || 8 * 3600,
+      C, P, sigs, s: s0, v: 0, a: 0, lever: 0, brk: 0, eb: false, ebWhy: '', ebMan: false, t: 0, clock: C.clock0 || 8 * 3600,
       doors: pass && !C.fast ? 'auf' : 'zu', doorT: 0, board: 0, atStop: true, stopIdx: 0, sigIdx: 0, xIdx: 0, honked: false,
       lim: 0, overT: 0, pzb: { ack: 0, mon: -1, c500: false, l1000: false, l500: false }, sifa: 0, sifaStage: 0,
       ev: [], pen: { safe: {}, comf: {} }, done: false, fail: '', horn: false, hint: false, afbB: 0, dist: 0, harsh: 0, lastStopV: 0, auto: !!C.auto, autoT: 0, ready: false, zb: 0,
@@ -34,7 +36,7 @@
       let tt = S.clock + (pass ? 32 : 22);
       P.forEach((p, i) => {
         if (i === 0) { p.arr = S.clock; p.dep = tt; return; }
-        const run = T.P[i].tA != null ? T.P[i].tA - (T.P[i - 1].tD || 0) : (p.st.h - P[i - 1].st.h) / ((Math.min(path.def.vmax, vmaxT) / KMH) * 0.55);
+        const run = T.P[i].tA != null ? T.P[i].tA - (T.P[i - 1].tD || 0) : (p.st.h - (i === 1 ? s0 : P[i - 1].st.h)) / ((Math.min(path.def.vmax, vmaxT) / KMH) * 0.55);
         tt += Math.ceil((run * (C.slack || 1.15) + 12) / 10) * 10; p.arr = tt;
         tt += pass ? (p.st.big ? 50 : 30) : 40; p.dep = tt;
       });
@@ -74,7 +76,7 @@
       let nr = -1;
       for (let k = sigs.length - 1; k >= 0; k--) {
         const g = sigs[k]; let red = false;
-        if (g.exit) { const p = byStation[g.st]; if (g.st === lastSt) red = !C.free || true; else if (p && !p.done) red = !p.cleared; }
+        if (g.exit) { const p = byStation[g.st]; if (g.st === lastSt) red = true; else if (p) red = !p.cleared; }
         if (g.hold && !g.released) {
           red = true; const d = g.s - S.s;
           if (d > 0 && d < 1600 && !g.told) { g.told = true; say({ t: 'radio', txt: 'Signal ' + g.name + ' zeigt Halt: ' + (g.hold.why || 'Strecke belegt') + '. Bitte davor anhalten und warten.' }); }
@@ -119,19 +121,21 @@
     }
 
     function stations(dt) {
-      const ps = P[S.stopIdx]; if (!ps) return;
+      // schon angefahren, aber die Ausfahrt war noch nicht frei: das Signal bleibt rot, bis die Abfahrtszeit da ist
+      const pv = P[S.stopIdx - 1]; if (pv && !pv.cleared && (!C.sched || S.clock >= pv.dep - 4)) { pv.cleared = true; say({ t: 'radio', txt: 'Ausfahrt ' + pv.st.name + ' frei.' }); }
+      const ps = P[S.stopIdx]; if (!ps) { finish(); return; }
       const st = ps.st, final = st.idx === lastSt;
       // Ansage vor dem Halt
       if (!ps.said && !S.atStop && st.h - S.s < Math.max(900, S.v * 28) && S.stopIdx > 0) { ps.said = true; if (pass) say({ t: 'say', txt: (final ? 'In Kürze erreichen wir ' + st.name + ', die Endstation. ' : 'Nächster Halt: ' + st.name + '. ') + 'Ausstieg in Fahrtrichtung rechts.' }); }
       if (!S.atStop) {
         if (S.s > st.h + 32) {                       // vorbeigefahren
-          ps.missed = true; ps.done = true; ps.err = S.s - st.h; S.stopIdx++;
-          pen('safe', 'Halt ausgelassen', 50); say({ t: 'radio', txt: 'Sie haben den Halt ' + st.name + ' ausgelassen!' });
+          ps.missed = ps.done = ps.cleared = true; ps.err = S.s - st.h; S.stopIdx++; S.roundMissed = true;
+          pen('safe', 'Halt ausgelassen', 50); say({ t: 'radio', txt: 'Sie haben den Halt ' + st.name + ' ausgelassen!' }); say({ t: 'missed', st: st.idx, name: st.name, final });
           if (final) finish();
           return;
         }
         if (S.v < 0.05 && S.s > st.h - Math.max(25, st.len - cons.len - 8)) {      // steht am Bahnsteig (lange Züge: Spitze nahe der H-Tafel)
-          S.atStop = true; ps.err = S.s - st.h; if (ps.actArr == null) ps.actArr = S.clock; S.ready = false; ps.tA = S.t;
+          S.atStop = true; ps.stopS = S.s; ps.err = S.s - st.h; if (ps.actArr == null) ps.actArr = S.clock; S.ready = false; ps.tA = S.t;
           if (S.lastStopV > 0.62) pen('comf', 'Ruckartiger Halt', 8);
           say({ t: 'arrive', st: st.idx, err: ps.err, name: st.name });
           if (!pass || C.fast) { ps.opened = ps.closed = true; if (final) { ps.done = true; finish(); } }
@@ -139,7 +143,7 @@
         return;
       }
       // am Bahnsteig
-      if (S.v > 0.4 && S.doors === 'zu' && !ps.opened && S.s < st.h + 30) { S.atStop = false; return; }      // noch einmal vorgezogen
+      if (S.v > 0.4 && S.doors === 'zu' && !ps.opened) { S.atStop = false; return; }      // noch einmal vorgezogen
       if (S.doors === 'oeffnet') { S.doorT += dt; if (S.doorT > 2.2) { S.doors = 'auf'; ps.opened = true; say({ t: 'door', st: 'auf', idx: st.idx }); if (final) { ps.done = true; finish(); } } }
       if (S.doors === 'schliesst') { S.doorT += dt; if (S.doorT > 3.4) { S.doors = 'zu'; ps.closed = true; say({ t: 'door', st: 'zu' }); } }
       if (S.doors === 'auf') {
@@ -149,8 +153,7 @@
       } else S.ready = false;
       if (!ps.cleared && ps.closed && S.doors === 'zu' && (!C.sched || S.clock >= ps.dep - 4)) { ps.cleared = true; if (!final) say({ t: 'radio', txt: S.stopIdx === 0 ? 'Ausfahrt frei. Gute Fahrt!' : 'Ausfahrt ' + st.name + ' frei.' }); }
       if (!pass && !ps.cleared && (!C.sched || S.clock >= ps.dep - 4)) { ps.cleared = true; say({ t: 'radio', txt: 'Ausfahrt frei. Gute Fahrt!' }); }
-      if (S.s > st.h + 9 && S.doors === 'zu') {      // abgefahren
-        if (!ps.opened && pass) { ps.missed = true; pen('safe', 'Türen nicht geöffnet', 40); }
+      if (ps.opened && S.s > Math.max(st.h, ps.stopS) + 9 && S.doors === 'zu') {      // abgefahren (gemessen ab dem Ort, an dem der Zug wirklich stand)
         ps.actDep = S.clock; ps.tD = S.t; ps.done = true; S.atStop = false; S.stopIdx++; S.board = 0;
         const nx = P[S.stopIdx]; if (nx && pass) say({ t: 'say', txt: 'Willkommen an Bord. Nächster Halt: ' + nx.st.name + '.' });
       }
@@ -179,7 +182,7 @@
       let got = 0, max = 0; for (const p of R.parts) { got += p[1]; max += p[2]; }
       R.total = Math.round((got / max) * 1000); R.pen = S.pen; R.fail = S.fail; R.zb = S.zb;
       R.stars = S.fail ? 0 : R.total >= 940 ? 5 : R.total >= 840 ? 4 : R.total >= 700 ? 3 : R.total >= 520 ? 2 : 1;
-      R.dist = S.dist; R.time = S.t;
+      R.dist = S.dist; R.time = S.t; R.missed = P.filter((p) => p.missed).length; R.lastMissed = P[P.length - 1].missed;
       return R;
     }
     S.result0 = result;
@@ -215,6 +218,7 @@
         if (v > vA + 0.25) { S.afbB = U.clamp((v - vA) * 0.4 + 0.12, 0.12, tr.brake * 0.85); bT = Math.max(bT, S.afbB); L = Math.min(L, 0); }
       }
       if (S.doors !== 'zu' && L > 0) { L = 0; if (!S._dw) { S._dw = true; say({ t: 'msg', txt: 'Fahrsperre: Erst die Türen schließen (T).' }); } } else if (S.doors === 'zu') S._dw = false;
+      if (S.doors !== 'zu' || (v < 0.05 && L <= 0)) bT = Math.max(bT, 0.42);      // Haltebremse: hält den Zug im Stand und bei offenen Türen fest
       if (L > 0) trac = Math.min(tr.f0 * 1000 * L * (wetK < 1 ? 0.88 : 1), (tr.power * 1000 * L) / Math.max(v, 1.5));
       S.brk += (bT - S.brk) * (1 - Math.exp(-dt / (tr.lag * (bT > S.brk ? 0.45 : 0.6))));
       const res = cons.mass * (tr.res[0] + tr.res[1] * v) + air * v * v, fb = m * S.brk * wetK;
@@ -284,8 +288,9 @@
     };
     // Übungsrunde (Präzisionshalt): zum nächsten Bahnhof springen
     S.nextRound = function (back, v) {
-      const ps = P[S.stopIdx]; if (ps) { ps.done = true; ps.cleared = true; ps.actDep = S.clock; }
-      S.stopIdx++; const nx = P[S.stopIdx]; if (!nx) { finish(); return false; }
+      if (S.roundMissed) S.roundMissed = false;      // ausgelassener Halt: schon weitergezählt
+      else { const ps = P[S.stopIdx]; if (ps) { ps.done = true; ps.cleared = true; ps.actDep = S.clock; } S.stopIdx++; }
+      const nx = P[S.stopIdx]; if (!nx) { finish(); return false; }
       S.jump(Math.max(P[S.stopIdx - 1].st.h + 90, nx.st.h - back), v); S.board = 0; S.ready = false; nx.said = true;
       return true;
     };

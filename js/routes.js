@@ -9,15 +9,15 @@
     { id: 'lindental', name: 'Lindental-Bahn', tag: 'Flusstal · 14 km · bis 120 km/h', desc: 'Regionalstrecke durch ein grünes Tal: Dörfer, ein Tunnel, eine Flussbrücke. Ideal zum Einstieg.',
       theme: 'tal', elec: true, vmax: 120, block: 1300, cantK: 45, cf: 4.5, relief: 9, mtn: 55, wood: 0.5, freight: 16, seed: 11,
       segs: [[600, 0, 0], [500, 800, 2], [400, 0, 3], [600, -700, 4], [700, 0, 2], [500, 600, 0], [300, 0, -2], [700, -900, -3], [900, 0, 0], [600, 700, 5], [500, 0, 8], [800, -600, 6], [600, 0, 0], [500, 900, -4], [800, 0, -6], [600, -800, -3], [700, 0, 0], [500, 700, 2], [600, 0, 0], [700, -1000, 0], [900, 0, -2], [500, 800, 0], [800, 0, 0]],
-      stations: [{ n: 'Lindental', at: 270, len: 190, exp: 1 }, { n: 'Mühlach', at: 2650, len: 170 }, { n: 'Auwiesen', at: 5050, len: 170 }, { n: 'Steinbrück', at: 7600, len: 190, exp: 1 }, { n: 'Rosenhang', at: 10200, len: 170 }, { n: 'Eichgrund', at: 12000, len: 170 }, { n: 'Talheim Hbf', at: 13900, len: 260, big: 1, exp: 1 }],
+      stations: [{ n: 'Lindental', at: 270, len: 225, exp: 1 }, { n: 'Mühlach', at: 2650, len: 225 }, { n: 'Auwiesen', at: 5050, len: 225 }, { n: 'Steinbrück', at: 7600, len: 225, exp: 1 }, { n: 'Rosenhang', at: 10200, len: 225 }, { n: 'Eichgrund', at: 12000, len: 225 }, { n: 'Talheim Hbf', at: 13900, len: 260, big: 1, exp: 1 }],
       limits: [[0, 60], [520, 100], [2100, 120], [5800, 90], [7700, 120], [13250, 80], [13650, 60]],
-      tunnels: [[6400, 6950]], bridges: [[3380, 3520, 'fluss', 9]], cross: [1250, 9150, 11150], lake: [], city: [[13100, 14300]] },
+      tunnels: [[6400, 6950]], bridges: [[3380, 3520, 'fluss', 9]], cross: [1275, 9175, 11175], lake: [], city: [[13100, 14300]] },
     { id: 'seeufer', name: 'Seeufer-Linie', tag: 'Am See · 18 km · bis 140 km/h', desc: 'Immer am Wasser entlang: kleine Orte am Ufer, ein Tunnel durch die Landzunge und ein hoher Viadukt.',
       theme: 'see', elec: true, vmax: 140, block: 1500, cantK: 55, cf: 2.2, relief: 7, mtn: 30, wood: 0.44, freight: 18, seed: 23,
       segs: [[700, 0, 0], [600, -1200, 0], [900, 0, 0], [700, 1000, 0], [800, 0, 1], [600, -900, 0], [1000, 0, 0], [700, 1100, -1], [900, 0, 0], [600, -1000, 0], [800, 0, 3], [700, 900, 4], [600, 0, 0], [800, -1100, -4], [1000, 0, -3], [700, 1200, 0], [900, 0, 0], [600, -1000, 0], [800, 0, 0], [700, 1000, 0], [1100, 0, 0], [600, -1400, 0], [900, 0, 0]],
-      stations: [{ n: 'Seehafen', at: 300, len: 230, big: 1, exp: 1 }, { n: 'Uferau', at: 2050, len: 170 }, { n: 'Schilfbach', at: 4950, len: 170 }, { n: 'Sonnbühl', at: 6750, len: 190, exp: 1 }, { n: 'Kapellen', at: 9350, len: 170 }, { n: 'Möwenstein', at: 11200, len: 170 }, { n: 'Weißenstrand', at: 14200, len: 190, exp: 1 }, { n: 'Hafenstadt Hbf', at: 17300, len: 280, big: 1, exp: 1 }],
+      stations: [{ n: 'Seehafen', at: 300, len: 230, big: 1, exp: 1 }, { n: 'Uferau', at: 2050, len: 225 }, { n: 'Schilfbach', at: 4950, len: 225 }, { n: 'Sonnbühl', at: 6750, len: 225, exp: 1 }, { n: 'Kapellen', at: 9350, len: 225 }, { n: 'Möwenstein', at: 11200, len: 225 }, { n: 'Weißenstrand', at: 14200, len: 225, exp: 1 }, { n: 'Hafenstadt Hbf', at: 17300, len: 280, big: 1, exp: 1 }],
       limits: [[0, 60], [600, 120], [2200, 140], [8300, 110], [10400, 140], [16300, 100], [16900, 60]],
-      tunnels: [[8500, 8950]], bridges: [[12350, 12560, 'tal', 26]], cross: [3300, 15700], lake: [[1350, 8050, -1], [10350, 15550, -1]], city: [[0, 900], [16500, 17700]] },
+      tunnels: [[8500, 8950]], bridges: [[12350, 12560, 'tal', 26]], cross: [9825, 15725], lake: [[1350, 8050, -1], [10350, 12120, -1], [12790, 15550, -1]], city: [[0, 900], [16500, 17700]] },
     { id: 'magistrale', name: 'Magistrale Nord–Süd', tag: 'Schnellfahrstrecke · 42 km · bis 300 km/h', desc: 'Lange Geraden, weite Bögen, große Brücken und zwei lange Tunnel. Hier zeigt der Schnellzug, was er kann.',
       theme: 'ebene', elec: true, vmax: 300, block: 4000, cantK: 330, cf: 6, relief: 6, mtn: 14, wood: 0.36, freight: 20, seed: 37,
       segs: [[1500, 0, 0], [1800, 5000, 0], [2500, 0, 2], [2000, -6000, 3], [3000, 0, 0], [2200, 7000, -3], [4000, 0, -2], [2500, -5000, 0], [3500, 0, 4], [2000, 6000, 6], [3000, 0, 0], [2400, -7000, -5], [3600, 0, -4], [2000, 5000, 0], [2500, 0, 0], [1800, -6000, 0], [1700, 0, 0]],
@@ -27,7 +27,7 @@
     { id: 'felsenpass', name: 'Felsenpass-Bahn', tag: 'Gebirge · 11 km · bis 80 km/h', desc: 'Steile Rampen, enge Bögen, drei Tunnel und zwei Viadukte. Hier zählt Gefühl für Kraft und Bremse.',
       theme: 'berg', elec: true, vmax: 80, block: 1100, cantK: 32, cf: 7, relief: 16, mtn: 150, wood: 0.56, freight: 8, seed: 51,
       segs: [[500, 0, 0], [400, 400, 8], [500, 0, 15], [450, -350, 22], [400, 0, 6], [500, 380, 25], [300, 0, 20], [450, -400, 24], [600, 0, 5], [400, 350, 26], [500, 0, 22], [450, -380, 20], [700, 0, 4], [400, 400, -10], [500, 0, -22], [450, -350, -25], [400, 0, -6], [500, 380, -22], [600, 0, -18], [400, -420, -20], [500, 0, -5], [450, 400, -8], [700, 0, 0]],
-      stations: [{ n: 'Talgrund', at: 260, len: 180, exp: 1 }, { n: 'Felsbach', at: 2110, len: 150 }, { n: 'Hochalm', at: 4000, len: 150 }, { n: 'Passhöhe', at: 5950, len: 180, exp: 1 }, { n: 'Lärchenwald', at: 7760, len: 150 }, { n: 'Klammstein', at: 9760, len: 150 }, { n: 'Bergheim', at: 10800, len: 190, big: 1, exp: 1 }],
+      stations: [{ n: 'Talgrund', at: 260, len: 225, exp: 1 }, { n: 'Felsbach', at: 2110, len: 225 }, { n: 'Hochalm', at: 4000, len: 225 }, { n: 'Passhöhe', at: 5950, len: 225, exp: 1 }, { n: 'Lärchenwald', at: 7760, len: 225 }, { n: 'Klammstein', at: 9760, len: 225 }, { n: 'Bergheim', at: 10800, len: 225, big: 1, exp: 1 }],
       limits: [[0, 50], [420, 80], [1850, 70], [3050, 80], [5450, 60], [6150, 80], [9900, 70], [10350, 50]],
       tunnels: [[2800, 3040], [4520, 4980], [8420, 8980]], bridges: [[1450, 1650, 'tal', 30], [6600, 6800, 'tal', 38]], cross: [520], lake: [], city: [] },
   ];
@@ -107,6 +107,11 @@
       for (i = 0; i < n; i++) { const s = i * DS, f = U.smooth(0, 260, Math.min(s - lk[0], lk[1] - s)); if (f > lakeF[i]) { lakeF[i] = f; lakeS[i] = lk[2]; lakeY[i] = lv - 2.7; } }
     }
     Object.assign(P, { cf, tun, brd, stn, town, lakeF, lakeS, lakeY, xr });
+
+    // ----- Fluss: Abstand zur Brücke und Höhe des Betts (damit das Tal auch weit weg vom Gleis offen bleibt) -----
+    const rivD = new Float32Array(n).fill(1e6), rivY = new Float32Array(n);
+    for (const b of def.bridges) { if (b[2] !== 'fluss') continue; const y = py[Math.round(b[0] / DS)] - b[3]; for (i = 0; i < n; i++) { const s = i * DS, d = s < b[0] ? b[0] - s : s > b[1] ? s - b[1] : 0; if (d < rivD[i]) { rivD[i] = d; rivY[i] = y; } } }
+    Object.assign(P, { rivD, rivY });
 
     // ----- Signale: hinter jedem Bahnsteig ein Ausfahrsignal, dazwischen Blocksignale -----
     const sig = [], exits = P.stations.map((st) => ({ s: st.h + 55, st: st.idx, exit: true }));

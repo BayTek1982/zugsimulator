@@ -114,7 +114,7 @@
 
   function create(path, env, renderer, q) {
     const def = path.def, pal = palette(env), night = env.time === 'night', snow = env.weather === 'snow', hdr = Gf.hdr ? 1 : 0;
-    const { px, py, pz, hd, kv, cf, tun, brd, stn, town, lakeF, lakeS, lakeY, n } = path;
+    const { px, py, pz, hd, kv, cf, tun, brd, stn, town, lakeF, lakeS, lakeY, rivD, rivY, n } = path;
     const root = new THREE.Group(), rnd = U.rng(900 + def.seed), P = { x: 0, y: 0, z: 0, h: 0 };
     const W = { group: root, path, def, env, pal, q, chunks: new Map(), sigVis: {}, dark: 0, K: ZS.K, grid, night, snow, hdr };
     const nCh = Math.ceil((n - 1) / CH);
@@ -177,7 +177,11 @@
       glass: new THREE.MeshStandardMaterial({ color: U.col(0x9fb4c4), transparent: true, opacity: 0.3, roughness: 0.12, metalness: 0.6, side: THREE.DoubleSide, depthWrite: false }),
       leafy: leaf(Gf.tLeafy()), conif: leaf(Gf.tConifer()), tuft: leaf(Gf.tTuft()),
       person: Gf.mat({ roughness: 0.82 }),
+      hand: new THREE.MeshBasicMaterial({ color: 0x08090a }),
+      // Lichtflecken unter den Bahnsteiglampen
+      pool: new THREE.MeshBasicMaterial({ map: Gf.tGlow(), vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }),
     });
+    if (snow) M.plat.color.setRGB(1.9, 1.98, 2.08);      // Schnee auf dem Bahnsteig
     const envMats = []; for (const k in M) if (M[k].envMapIntensity != null) envMats.push([M[k], M[k].envMapIntensity]);
     W.glowK = 1 + hdr * 2.2;
 
@@ -192,6 +196,7 @@
       if (def.mtn) h += def.mtn * U.smooth(110, 700, d) * (0.3 + 1.4 * U.fbm(x / 800 + 3, z / 800 + 1, 3));
       if (lakeF[i] > 0 && side === lakeS[i]) h = U.lerp(h, U.lerp(Math.min(h, lakeY[i] + 1.4), lakeY[i] - 3.5, U.smooth(9, 36, d)), lakeF[i]);
       if (tun[i]) h = Math.max(h, ty + 9.6);
+      if (rivD[i] < 400) { const rf = U.smooth(45 + 170 * U.smooth(50, 350, d), 0, rivD[i]); if (rf > 0) h = U.lerp(h, Math.min(h, rivY[i] - 0.4), rf); }      // Flusstal bleibt offen
       return h;
     }
     function groundH(i, d, side, x, z) {
@@ -312,12 +317,13 @@
       const lp = [], B = C.B, A = { x: 0, y: 0, z: 0, h: 0 }, Bp = { x: 0, y: 0, z: 0, h: 0 };
       for (let i = C.i0; i < C.i1; i += 10) {
         const i2 = Math.min(i + 10, n - 1), tA = tun[i], tB = tun[i2];
-        if (!tA) for (const [lat, dir] of [[-3.35, 1], [TG + 3.35, -1]]) {
+        if (!tA) for (const [lat, dir] of [[-4.3, 1], [TG + 3.35, -1]]) {
+          const x = dir > 0 ? 0.95 : 0;      // rechts steht der Mast weiter außen, damit er keine Tafel und kein Signal verdeckt
           W.frameM(i * DS, lat, 0, 0, Mx);
           B.box(Mx, 0.2, 8.6, 0.24, 0, 3.5, 0, cMast);
-          B.box(Mx, 3.6, 0.07, 0.07, dir * 1.8, 6.95, 0, cMast);
-          B.box(Mx, 3.4, 0.06, 0.06, dir * 1.5, 6.1, 0, cMast, 0, 0, dir * 0.49);
-          B.box(Mx, 1.3, 0.05, 0.05, dir * 2.75, 5.62, 0, cMast, 0, 0, dir * -0.12);
+          B.box(Mx, 3.6 + x, 0.07, 0.07, dir * (1.8 + x / 2), 6.95, 0, cMast);
+          B.box(Mx, 3.4 + x, 0.06, 0.06, dir * (1.5 + x / 2), 6.1, 0, cMast, 0, 0, dir * (x ? 0.38 : 0.49));
+          B.box(Mx, 1.3, 0.05, 0.05, dir * (2.75 + x), 5.62, 0, cMast, 0, 0, dir * -0.12);
           B.box(Mx, 0.13, 0.32, 0.13, dir * 0.4, 6.95, 0, cIso);
         }
         for (const Tc of [0, TG]) {
@@ -339,18 +345,20 @@
     // ----- Abschnitte bauen und abräumen -----
     function buildChunk(ci) {
       const i0 = ci * CH, i1 = Math.min(i0 + CH, n - 1);
-      const C = { ci, i0, i1, s0: i0 * DS, s1: i1 * DS, group: new THREE.Group(), B: new Batch(), B2: new Batch(), BG: new Batch(), BH: new Batch(), BR: new Batch(), BW: new Batch(), sig: [], spin: [], blink: [], people: [], casters: [] };
+      const C = { ci, i0, i1, s0: i0 * DS, s1: i1 * DS, group: new THREE.Group(), B: new Batch(), B2: new Batch(), BG: new Batch(), BH: new Batch(), BR: new Batch(), BW: new Batch(), BL: new Batch(), hands: [], lod: [], sig: [], spin: [], blink: [], people: [], casters: [] };
       terrain(C); track(C); if (def.elec) wires(C);
       ZS.Scenery.build(W, C);
       const add = (b, mat, cast, recv) => { const m = b.mesh(mat, cast, recv); if (m) C.group.add(m); return m; };
       add(C.B, M.prop, q.shadows, true); add(C.B2, M.prop2, q.shadows, true); add(C.BG, M.glow); add(C.BH, M.house, q.shadows, true); add(C.BR, M.roof, q.shadows, true);
       const gw = add(C.BW, M.glass); if (gw) gw.renderOrder = 3;
+      const gl = add(C.BL, M.pool); if (gl) gl.renderOrder = 2;
+      C.ends = []; for (const i of [i0, i1]) for (const lat of [-700, 700]) { path.pos(i * DS, lat, P); C.ends.push(new THREE.Vector3(P.x, P.y, P.z)); }
       root.add(C.group);
       return C;
     }
     function dropChunk(C) {
       root.remove(C.group);
-      C.group.traverse((o) => { if (o.geometry && !o.geometry.keepGeo) o.geometry.dispose(); if (o.material && o.material.ownMat) o.material.dispose(); });
+      C.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !o.geometry.keepGeo) o.geometry.dispose(); if (o.material && o.material.ownMat) o.material.dispose(); });
       for (const k of C.sig) delete W.sigVis[k];
     }
 
@@ -362,13 +370,12 @@
       const g = new THREE.BufferGeometry(), per = wx === 'rain' ? 2 : 1;
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nFx * per * 3), 3).setUsage(THREE.DynamicDrawUsage));
       const obj = wx === 'rain' ? new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: U.col(0xb9c8d8), transparent: true, opacity: night ? 0.22 : 0.4, depthWrite: false }))
-        : new THREE.Points(g, new THREE.PointsMaterial({ color: U.col(night ? 0x8d97a6 : 0xffffff), size: 0.075, transparent: true, opacity: 0.9, depthWrite: false }));
+        : new THREE.Points(g, new THREE.PointsMaterial({ color: U.col(night ? 0x8d97a6 : 0xffffff), size: 0.12, map: Gf.tGlow(), transparent: true, opacity: 0.95, depthWrite: false }));
       obj.frustumCulled = false; obj.renderOrder = 5; root.add(obj);
       fx = { base, g, obj, per, vel: wx === 'rain' ? [1.2, -11, 0.6] : [0.9, -1.5, 0.4] };
     }
 
-    const camP = new THREE.Vector3(), lastCam = new THREE.Vector3(), camV = new THREE.Vector3();
-    let tw = 0;
+    const camP = new THREE.Vector3(), lastCam = new THREE.Vector3(), camV = new THREE.Vector3(), camF = new THREE.Vector3();
     W.update = function (camS, cam, dt, time, force) {
       const L = CH * DS, cc = Math.floor(camS / L), c0 = Math.max(0, Math.floor((camS - W.behind) / L)), c1 = Math.min(nCh - 1, Math.floor((camS + W.ahead) / L));
       let built = 0;
@@ -388,15 +395,19 @@
       const inT = path.inTunnel(camS) ? 1 : 0; W.dark = U.damp(W.dark, inT, inT ? 4 : 2.2, dt);
       const lit = 1 - 0.93 * W.dark;
       hemi.intensity = hemiI * lit; for (const em of envMats) em[0].envMapIntensity = em[1] * lit;
-      if (!q.shadows) sun.intensity = pal.sunI * lit;
+      sun.intensity = pal.sunI * lit;
       W.fog.color.copy(fogCol).lerp(fogDark, W.dark);
       // Bewegtes: Wasser, Blinklichter, Windräder, Signal-Schein
-      const on = Math.floor(time * 1.7) % 2;
+      const on = Math.floor(time * 1.7) % 2; cam.getWorldDirection(camF);
       for (const C of W.chunks.values()) {
         for (const b of C.blink) b.material.color.setScalar(((b.ph + on) % 2 ? 1 : 0.04)).multiply(b.col);
         for (const r of C.spin) r.rotation.z += dt * r.userData.w;
         const near = Math.abs(C.ci - cc) <= 1; for (const im of C.casters) im.castShadow = near;
         if (C.tuft) C.tuft.visible = Math.abs(C.ci - cc) <= 2;
+        // ganz hinter der Kamera: nicht zeichnen; weit weg: Bäume mit wenigen Flächen, keine Büsche
+        let vis = near; if (!vis) for (const e of C.ends) if ((e.x - camP.x) * camF.x + (e.y - camP.y) * camF.y + (e.z - camP.z) * camF.z > -20) { vis = true; break; }
+        C.group.visible = vis;
+        const far = Math.abs(C.ci - cc) > 3; if (C.far !== far) { C.far = far; for (const l of C.lod) { if (l.bush) l.im.visible = !far; else l.im.geometry = far ? W.sh.leafyF : l.geo; } }
       }
       for (const k in W.sigVis) { const v = W.sigVis[k], d = camP.distanceTo(v.pos), sc = U.clamp(d * 0.011, 0.45, 13); v.glow.scale.set(sc, sc, 1); }
       // Niederschlag: Tropfen stehen in der Welt, der Kasten wandert mit der Kamera
@@ -423,15 +434,26 @@
       ORD.forEach((nm, j) => { if (nm === asp) v.lamps[j].material.color.setRGB(c[0] * k, c[1] * k, c[2] * k); else v.lamps[j].material.color.setRGB(0.02, 0.02, 0.02); });
       v.glow.material.color.setRGB(c[0], c[1], c[2]); v.glow.material.opacity = night ? 0.95 : 0.7;
     };
+    // Bahnhofsuhren: Zeiger auf die Spielzeit stellen (einmal je Spielsekunde)
+    let clk = -1;
+    W.setClock = function (sec) {
+      sec = Math.floor(sec); const neu = sec !== clk; clk = sec;
+      for (const C of W.chunks.values()) if (C.hands.length && (neu || !C.handsOk)) {
+        C.handsOk = true;
+        for (const h of C.hands) { h.m.rotation.z = -h.f * 2 * Math.PI * (h.hour ? (sec / 43200) % 1 : (sec / 3600) % 1); h.m.updateMatrix(); }
+      }
+    };
     // Fahrgäste steigen ein: der Bahnsteig leert sich (frac 0..1)
     W.board = function (st, frac) {
       for (const C of W.chunks.values()) for (const p of C.people) if (p.st === st) for (const m of p.meshes) m.count = Math.round(p.n * (1 - U.clamp(frac, 0, 1)));
     };
     W.dispose = function () {
       for (const C of W.chunks.values()) dropChunk(C); W.chunks.clear();
+      if (sun.shadow.dispose) sun.shadow.dispose(); else if (sun.shadow.map) sun.shadow.map.dispose();      // Schattenbild freigeben (bis 96 MB)
+      if (sun.dispose) sun.dispose();
       U.disposeTree(root); if (W.envRT) W.envRT.dispose();
       for (const k in M) M[k].dispose();
-      if (W.sh) { for (const k of ['conif', 'leafyA', 'leafyB', 'leafyF', 'bush', 'tuft', 'plane', 'lamp', 'tower', 'blade', 'hub']) W.sh[k].dispose(); for (const g of W.sh.person) g.dispose(); for (const k in W.sh.depth) W.sh.depth[k].dispose(); }
+      if (W.sh) { for (const k of ['conif', 'leafyA', 'leafyB', 'leafyF', 'bush', 'tuft', 'plane', 'lamp', 'hand', 'tower', 'blade', 'hub']) W.sh[k].dispose(); for (const g of W.sh.person) g.dispose(); for (const k in W.sh.depth) W.sh.depth[k].dispose(); }
     };
     return W;
   }

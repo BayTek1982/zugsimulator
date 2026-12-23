@@ -4,7 +4,7 @@
   const ZS = window.ZS, Gf = ZS.Gfx;
   const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
   // snap: liest die Tiefe immer genau in der Mitte eines Bildpunkts (sonst entstehen dunkle Querstreifen)
-  const DEPTH = 'uniform sampler2D tDepth; uniform vec4 uProj; uniform vec2 uDRes;\n' +
+  const DEPTH = 'uniform highp sampler2D tDepth; uniform vec4 uProj; uniform vec2 uDRes;\n' +
     'vec2 snap(vec2 uv){ return (floor(uv * uDRes - 0.5) + 0.5) / uDRes; }\n' +
     'float zAt(vec2 uv){ float d = texture2DLodEXT(tDepth, uv, 0.0).x; return uProj.z * uProj.w / ((uProj.w - uProj.z) * d - uProj.w); }\n' +
     'float viewZ(vec2 uv){ return zAt(snap(uv)); }\n' +

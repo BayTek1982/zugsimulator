@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   const ZS = window.ZS, U = ZS.U, KMH = 3.6, $ = (id) => document.getElementById(id);
-  const E = {}; let sx, rx, rBase = null, info = null, dialMax = 180, banT = 0, banSticky = false, radT = 0, bigT = 0, camT = 0, planKey = '', cabAcc = 0, arrT = 0;
+  const E = {}; let sx, rx, rBase = null, info = null, dialMax = 180, banT = 0, banSticky = false, radT = 0, bigT = 0, camT = 0, planKey = '', cabAcc = 0, arrT = 0, radAge = 0, radMin = 0;
+  const radQ = [];      // wartende Funksprüche
 
   const dist = (d) => (d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : d >= 100 ? Math.round(d / 10) * 10 + ' m' : Math.max(0, Math.round(d)) + ' m');
   const dly = (s) => { const a = Math.abs(Math.round(s)), m = Math.floor(a / 60), r = a % 60; return (s < 0 ? '−' : '+') + m + ':' + (r < 10 ? '0' : '') + r; };
@@ -24,7 +25,7 @@
 
   // inf: { tr, path, hints (0–2), sched, title, tol }
   function begin(S, inf) {
-    info = inf; planKey = ''; banT = radT = bigT = 0; banSticky = false; arrT = 0;
+    info = inf; planKey = ''; banT = radT = bigT = 0; banSticky = false; arrT = 0; radQ.length = 0;
     dialMax = inf.tr.vmax <= 120 ? 140 : inf.tr.vmax <= 160 ? 180 : 330;
     for (const k of ['radio', 'bigMsg', 'banner', 'brakeHint', 'coach', 'stopAid']) show(E[k], false);
     txt(E.planTitle, inf.title || 'FAHRPLAN');
@@ -76,7 +77,7 @@
   }
 
   function plan(S) {
-    const P = S.P, k0 = S.stopIdx, n = P.length, max = window.innerHeight < 520 ? 3 : 7;      // kleines Display: nur die nächsten Halte
+    const P = S.P, k0 = S.stopIdx, n = P.length, max = window.innerHeight < 520 || window.innerWidth < 560 ? 3 : 7;      // kleines Display: nur die nächsten Halte
     let a = 0, b = n;
     if (n > max) { a = U.clamp(k0 - 2, 0, n - max); b = a + max; }
     const key = [k0, a, S.atStop ? 1 : 0, P.map((p) => (p.done ? 1 : 0) + (p.missed ? 2 : 0) + (p.actArr != null ? 4 : 0)).join('')].join('|');
@@ -95,12 +96,21 @@
     E.planRows.innerHTML = h;
   }
 
+  function showRadio(t, from) {
+    txt(E.radioFrom, from); txt(E.radioTxt, t); E.radio.classList.remove('hidden'); E.radio._h = false; E.radio.style.animation = 'none'; void E.radio.offsetWidth; E.radio.style.animation = '';
+    radT = 5 + t.length * 0.055; radAge = 0; radMin = 2 + t.length * 0.035;
+  }
   const H = {
     init, begin,
-    banner(t, c, dur) { txt(E.banner, t); E.banner.className = E.banner._c = c || ''; E.banner._h = false; banT = dur || 3; banSticky = false; },
-    radio(t, from) { txt(E.radioFrom, from || 'FUNK · FAHRDIENSTLEITER'); txt(E.radioTxt, t); E.radio.classList.remove('hidden'); E.radio._h = false; E.radio.style.animation = 'none'; void E.radio.offsetWidth; E.radio.style.animation = ''; radT = 5 + t.length * 0.055; },
+    banner(t, c, dur) { txt(E.banner, U.keys(t)); E.banner.className = E.banner._c = c || ''; E.banner._h = false; banT = dur || 3; banSticky = false; },
+    // Funksprüche kommen nacheinander, damit man jeden lesen kann; Meldungen der Zugsicherung (now) sofort
+    radio(t, from, now) {
+      t = U.keys(t); from = from || 'FUNK · FAHRDIENSTLEITER';
+      if (now) radQ.length = 0;
+      if (!now && radT > 0 && (radAge < radMin || radQ.length)) { radQ.push([t, from]); if (radQ.length > 4) radQ.shift(); } else showRadio(t, from);
+    },
     big(lbl, val, sub, dur) { txt(E.bigLbl, lbl); txt(E.bigVal, val); txt(E.bigSub, sub || ''); show(E.bigMsg, true); bigT = dur || 5; },
-    coach(h) { if (!h) { show(E.coach, false); return; } html(E.coach, h); show(E.coach, true); },
+    coach(h) { if (!h) { show(E.coach, false); return; } html(E.coach, U.keys(h)); show(E.coach, true); },
     cam(name) { txt(E.camName, name); E.camName.style.opacity = 1; camT = 2.6; },
     sound(on) { txt(E.bSound, on ? 'TON AN' : 'TON AUS'); },
     arrived() { arrT = 5; },
@@ -147,7 +157,7 @@
       else { cls(E.nxLim, 'nx up'); txt(E.nxLim.I, String(S.lim)); txt(E.nxLim.B, S.lim + ' km/h'); txt(E.nxLim.S, 'bis zum Ziel'); }
       if (ps) {
         txt(E.nxStop.B, ps.st.name);
-        if (S.atStop) txt(E.nxStop.S, S.doors === 'auf' ? (S.ready ? 'abfahrbereit – T schließt' : S.board < ps.need ? 'Fahrgäste steigen um …' : final ? 'Ziel erreicht' : 'warten auf Abfahrtszeit') : S.doors === 'zu' ? (ps.opened || !C.sched && !ps.need ? (ps.cleared ? 'Ausfahrt frei' : 'warten auf Ausfahrt') : 'T öffnet die Türen') : 'Türen bewegen sich');
+        if (S.atStop) txt(E.nxStop.S, U.keys(S.doors === 'auf' ? (S.ready ? 'abfahrbereit – T schließt' : S.board < ps.need ? 'Fahrgäste steigen um …' : final ? 'Ziel erreicht' : 'warten auf Abfahrtszeit') : S.doors === 'zu' ? (ps.opened || !C.sched && !ps.need ? (ps.cleared ? 'Ausfahrt frei' : 'warten auf Ausfahrt') : 'T öffnet die Türen') : 'Türen bewegen sich'));
         else txt(E.nxStop.S, 'in ' + dist(ps.st.h - S.s) + (info.sched ? ' · an ' + ZS.Sim.hms(ps.arr) : ''));
       } else { txt(E.nxStop.B, '—'); txt(E.nxStop.S, ''); }
       // Halte-Hilfe
@@ -164,12 +174,12 @@
       // Zwangsbremsung bleibt stehen, bis sie gelöst ist
       if (S.eb) {
         const t = S.ebMan ? 'SCHNELLBREMSUNG · Q LÖST' : v > 0.1 ? 'ZWANGSBREMSUNG' : 'ZWANGSBREMSUNG · LEERTASTE LÖST';
-        txt(E.banner, t); cls(E.banner, ''); banSticky = true; show(E.banner, true);
+        txt(E.banner, U.keys(t)); cls(E.banner, ''); banSticky = true; show(E.banner, true);
       } else {
         if (banSticky) { banSticky = false; banT = 0; }
         banT -= dt; show(E.banner, banT > 0);
       }
-      if (radT > 0) { radT -= dt; if (radT <= 0) show(E.radio, false); }
+      if (radT > 0) { radT -= dt; radAge += dt; if (radQ.length && radAge >= radMin) showRadio(...radQ.shift()); else if (radT <= 0) show(E.radio, false); }
       if (bigT > 0) { bigT -= dt; if (bigT <= 0) show(E.bigMsg, false); }
       if (camT > 0) { camT -= dt; if (camT <= 0) E.camName.style.opacity = 0; }
       // Status unten rechts
